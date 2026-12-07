@@ -250,8 +250,10 @@ The last column decides how samples are assembled:
 The pipeline checks this table when it starts. It refuses a sheet in which a pair of `sample_id` and `library_id` appears twice, or in which a file is listed twice. Without this check, the
 reads of the second row would be ignored without a warning, because all files are named after this pair. Don't use the Illumina S-number as `library_id`, because all lanes of a sample share it.
 
-`workflow/scripts/createSampleSheet.sh` writes a table from the files in `reads/`. It expects names like `<name>_R1_001.fastq.gz`, so you may have to change two lines for other names, and
-`docs/03-Setup.md` shows how. `workflow/scripts/concatenateFiles.sh` joins several lanes into one file before that.
+`workflow/scripts/createSampleSheet.sh` writes a table from the read pairs in `reads/`. By default it takes files ending in `.fastq.gz` and recognises the forward and reverse markers
+`_R1_`/`_R2_` (Illumina, as in `<name>_R1_001.fastq.gz`), `_R1.`/`_R2.`, `.R1.`/`.R2.` and `_1.`/`_2.` (ENA, SRA). The sample name is the part before the marker, without Illumina's
+S-number and lane. Another ending is given with `-e`, such as `-e fq.gz`, and other markers with `-1` and `-2`, such as `-1 _1_subset -2 _2_subset` for the example data;
+`docs/03-Setup.md` has the details. The script warns about a missing reverse file and about a sample that appears twice. `workflow/scripts/concatenateFiles.sh` joins several lanes into one file before that.
 
 ## `config/profiles/`
 

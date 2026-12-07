@@ -156,53 +156,50 @@ cd $PROJECTFOLDER
 bash $PIPELINEFOLDER/workflow/scripts/createSampleSheet.sh
 ```
 
-It creates the `samples.tsv` for the samples located in the `reads/` folder. You might need to adjust the
-script maybe accoring to the names of the reads or the adapter sequences you use.
+It creates the `samples.tsv` for the samples located in the `reads/` folder. You may still need to adjust the
+adapter sequences in the script for your data.
 
-The most common error that can happen here is, that the file format from your samples is not as anticipated
-in the `createSampleSheet.sh` script. If that happens, you will see an error similar to this one:
+The script finds the read pairs by their names. By default, it looks for files ending in `.fastq.gz` and
+recognises these markers of forward and reverse reads:
 
-```
-Looking for files in reads/...
-No forward files found matching pattern *_R1_*.fastq.gz
-No files found in reads/ matching the pattern *_R1_*.fastq.gz
-```
+| Marker | Example |
+|---|---|
+| `_R1_`, `_R2_` (Illumina) | `S1_R1_001.fastq.gz`, `S1_R2_001.fastq.gz` |
+| `_R1.`, `_R2.` | `S1_R1.fq.gz`, `S1_R2.fq.gz` |
+| `.R1.`, `.R2.` | `S1.R1.fq.gz`, `S1.R2.fq.gz` |
+| `_1.`, `_2.` (ENA, SRA) | `ERR123_1.fastq.gz`, `ERR123_2.fastq.gz` |
 
-In that case, you need to adjust your script. For that, copy it to the `$PROJECTFOLDER` and edit it there
+The sample name is the part of the name before the marker, so `Soil_A_R1.fq.gz` is sample `Soil_A`. For Illumina
+names, the S-number and lane after it are dropped: `A_S1_L001_R1_001.fastq.gz` is sample `A`.
 
-```
-cp $PIPELINEFOLDER/workflow/scripts/createSampleSheet.sh $PROJECTFOLDER
-```
-
-For example, for the example data it would need to be changed, as the file names are in the format
-`<NAME>_1.fastq.gz` and `<NAME>_2.fastq.gz` instead of `<NAME>_R1_001.fastq.gz` (how it is assumed by the
-script). That means,you would need to adjust row numbers 20 from 
+If your files end differently, for example in `.fq.gz` or `.fastq`, give the ending with `-e` (or `--ending`), with or
+without the leading dot:
 
 ```
-for file in ${fastq_path}*_R1_*.fastq.gz; do
+bash $PIPELINEFOLDER/workflow/scripts/createSampleSheet.sh -e fq.gz
 ```
 
-to 
+If they are marked differently, give the markers with `-1` (or `--forward`) and `-2` (or `--reverse`). The example
+data, for instance, are named `<NAME>_1_subset.fastq.gz` and `<NAME>_2_subset.fastq.gz`:
 
 ```
-for file in ${fastq_path}*_1_subset.fastq.gz; do
+bash $PIPELINEFOLDER/workflow/scripts/createSampleSheet.sh -1 _1_subset -2 _2_subset
 ```
 
-and row number 26 from 
+`bash $PIPELINEFOLDER/workflow/scripts/createSampleSheet.sh --help` lists the options. If the script finds no read
+pairs, it says so and suggests `-e`, `-1` and `-2`:
 
 ```
-reverse_file="${fastq_path}$(basename "${file/_R1_/_R2_}")"
+Looking for files in reads/ ending in .fastq.gz...
+No forward read files found in reads/ ending in .fastq.gz
+If your files end differently, give the ending with -e, such as: bash createSampleSheet.sh -e fq.gz
+If they are marked differently, give the markers with -1 and -2, such as: -1 _1_subset -2 _2_subset
+Left out: 2 file(s) ending in .fastq.gz without any of the markers; give the markers with -1 and -2
 ```
 
-to 
-
-```
-reverse_file="${fastq_path}$(basename "${file/_1_subset.fastq/_2_subset.fastq}")"
-```
-
-and rerun the script (`bash createSampleSheet.sh`). Then the sample.tsv should be created successfully. 
-(The additional fastq part in the renaming is added to avoid confusions with other potential '_1' parts
-in the fie name)
+It also warns about files whose reverse file is missing, and about samples that appear more than once, such as several
+lanes of one sample. The pipeline refuses a sample listed twice, so join the lanes first (see below). For names that
+none of these options cover, copy the script to `$PROJECTFOLDER` and adjust it there.
 
 In case you have several lanes for samples, you can concatenate them prior to creating the samples.tsv
 script with the script `concatenateFiles.sh`which is in the pipeline folder `workflow/scripts`. Currently, you would need to run the script inside the same folder where the fastq files are located.
