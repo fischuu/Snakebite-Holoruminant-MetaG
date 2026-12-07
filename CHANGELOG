@@ -3,6 +3,13 @@
 
 Version 0.6.*:
 -----------
+2: createSampleSheet.sh finds more naming conventions and takes options instead of needing edits. -e/--ending sets
+   the file ending (default fastq.gz, e.g. "-e fq.gz"). Without -1/-2 it recognises the markers _R1_/_R2_
+   (Illumina), _R1./_R2. (as in S1_R1.fq.gz), .R1./.R2. and _1./_2. (ENA, SRA); -1/--forward and -2/--reverse give
+   other ones, e.g. "-1 _1_subset -2 _2_subset" for the example data. The sample name is the part before the marker
+   (Illumina's S-number and lane dropped), not the part before the first underscore any more, so Soil_A and Soil_B
+   stay apart. It warns about a missing reverse file, files without a marker and a sample that appears twice, such
+   as several lanes. -h shows the usage. docs/03-Setup.md and the book's setup chapter describe it.
 1: Critical fix: jobs on the same node no longer get in each other's way when they copy a database to fast storage.
    All DIAMOND jobs copied a database into the same folder, such as /dev/shm/hyddb, so a job could fail with
    "cp: cannot create regular file ...: File exists", or lose the database when another job removed it. Each job of
