@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Stands in for bowtie2 when HUMAnN runs with save_disk_space, see rules/read_annotate/humann.smk.
+#
+# HUMAnN writes the alignment as an uncompressed SAM file, and keeps it and everything it needed for it until its last
+# line. This runs the real bowtie2 with the same options, but
+#   - writes only what HUMAnN reads from the SAM file: no header, no base qualities, and of the optional fields only MD
+#   - then empties the input reads, and deletes the custom database and its index, as nothing needs them any more.
+# The alignments are the same, and so are HUMAnN's results. Checked against the code of HUMAnN 3.9.
+set -euo pipefail
+
+sam=""
+reads=""
+options=()
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -S) sam="$2"; shift 2 ;;
+        -U) reads="$2"; options+=("$1" "$2"); shift 2 ;;
+        *) options+=("$1"); shift ;;
+    esac
+done
+
+# Anything else than the alignment, such as --version
+if [ -z "$sam" ]; then
+    exec "$HUMANN_REAL_BOWTIE2" "${options[@]}"
+fi
+
+"$HUMANN_REAL_BOWTIE2" "${options[@]}" | awk -F '\t' -v OFS='\t' '
+    /^@/ { next }
+    {
+        line = $1
+        for (i = 2; i <= 10; i++) line = line OFS $i
+        line = line OFS "*"
+        for (i = 12; i <= NF; i++) if ($i ~ /^MD:Z:/) { line = line OFS $i; break }
+        print line
+    }' > "$sam"
+
+# Only the copy that the rule made, never another file
+if [ -n "$reads" ] && [ "$reads" -ef "$HUMANN_READS" ]; then
+    : > "$reads"
+fi
+
+# The index can also be a user's own one (--bypass-nucleotide-index), so only HUMAnN's own files next to the SAM file
+folder="$(dirname "$sam")"
+rm -f "$folder"/*_bowtie2_index.* "$folder"/*_custom_chocophlan_database.ffn
