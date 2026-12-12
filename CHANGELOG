@@ -3,6 +3,13 @@
 
 Version 0.6.*:
 -----------
+4: Krona makes only the chart of a sample, and no thousands of small files any more. The rule didn't say that a Kraken2
+   report has no read names, so Krona took its percentages for them, and for a report with more than 10,000 lines, it
+   wrote a folder <sample>.<library>.html.files with one useless file per taxon. The rule has -q 0 now. Reads, taxa and
+   ranks in the charts are the same; only the field "Count", the number of lines in the report, is gone. You can delete
+   these folders in results/read_annotate/krona, as Snakemake doesn't know about them: the book's Krona chapter has the
+   command. As the rule changed, Snakemake makes all Krona charts again, which --rerun-triggers mtime prevents.
+   tests/krona checks a large report now.
 2: createSampleSheet.sh finds more naming conventions and takes options instead of needing edits. -e/--ending sets
    the file ending (default fastq.gz, e.g. "-e fq.gz"). Without -1/-2 it recognises the markers _R1_/_R2_
    (Illumina), _R1./_R2. (as in S1_R1.fq.gz), .R1./.R2. and _1./_2. (ENA, SRA); -1/--forward and -2/--reverse give

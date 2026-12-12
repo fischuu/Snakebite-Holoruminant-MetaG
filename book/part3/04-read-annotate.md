@@ -101,10 +101,10 @@ The wildcard is `{kraken_db}`, so this rule runs once per database in `features.
 This rule turns each report into an interactive chart:
 
 ```bash
-ktImportTaxonomy -t 5 -m 3 {input} -o {output} --tax {params.krona_db}
+ktImportTaxonomy -q 0 -t 5 -m 3 {input} -o {output} --tax {params.krona_db}
 ```
 
-The options say which columns of the report to use: the taxon from column 5, and its reads from column 3. @sec-tool-krona explains why this matters, and that charts from versions before 0.4.69 are wrong.
+The options say which columns of the report to use: the taxon from column 5, and its reads from column 3. `-q 0` says that there are no read names. @sec-tool-krona explains why this matters, that charts from versions before 0.4.69 are wrong, and that versions before 0.6.4 also wrote thousands of small files, which you can delete.
 
 `read_annotate__krona` asks for one HTML file per sample and database.
 

@@ -12,7 +12,7 @@
 
 ## The Krona test
 
-`tests/krona/run_test.sh` uses the real Krona in its container with the pipeline's taxonomy, and it reads the options from the rule. It draws a small report written by hand, and checks that each organism has its reads. On the rule before version 0.4.69, all 4 of its checks fail.
+`tests/krona/run_test.sh` uses the real Krona in its container with the pipeline's taxonomy, and it reads the options from the rule. It draws a small report written by hand, and checks that each organism has its reads. It also draws a report with 10,500 taxa, and checks that this gives only the chart, and no folder with one file per taxon. On the rule before version 0.6.4, this check fails, and on the rule before version 0.4.69, all checks on the charts fail.
 
 ## The real results
 
