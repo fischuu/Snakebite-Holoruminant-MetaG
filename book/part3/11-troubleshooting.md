@@ -100,6 +100,10 @@ For Kraken2, the database then runs from the network disk, and this can get very
 
 Before version 0.6.1, all DIAMOND jobs on a node copied a database into the same folder, such as `/dev/shm/hyddb`, and two of them could collide. The error is in `{log}.try1` next to the empty log of the rule. Update the pipeline: each job now has a folder of its own.
 
+### Krona: thousands of small files
+
+Before version 0.6.4, each chart of a large Kraken2 report came with a folder `<sample>.<library>.html.files`, which held one useless file per taxon. @sec-tool-krona says how to delete them.
+
 ### eggNOG-mapper: waiting forever
 
 Before version 0.6.1, `contig_annotate__eggnog_orthology_chunk` waited for a lock folder `$DATA_DIR/.lock` while another job copied the database. If this other job was killed during the copy, the folder stayed there and other jobs on that node waited until their time limit ran out, with `Another job is copying the DB, waiting...` as the last line of the log. Update the pipeline: the lock is taken with `flock` now, and the system releases it when a job dies.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Test that the options of the Krona rule draw a Kraken2 report correctly, with the real tool in its container and
-# the pipeline's taxonomy. Needs Docker and a download of 30 MB, plus the container if it isn't there yet.
+# Test that the options of the Krona rule draw a Kraken2 report correctly and write nothing but the chart, with the real
+# tool in its container and the pipeline's taxonomy. Needs Docker and a download of 30 MB, plus the container if it isn't there yet.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 image=$(sed -nE 's/^krona:[[:space:]]*"docker:\/\/([^"]+)".*/\1/p' "$repo/config/.docker.yml")
@@ -20,9 +20,17 @@ printf ' 90.00\t900\t50\tD\t2\t    Bacteria\n' >> "$work/test.report"
 printf ' 80.00\t800\t800\tS\t562\t      Escherichia coli\n' >> "$work/test.report"
 printf '  5.00\t50\t50\tS\t1280\t      Staphylococcus aureus\n' >> "$work/test.report"
 
+# A report with more than 10,000 taxa, from which on Krona stores query IDs in one file per taxon next to the chart
+awk -F '\t' '$4 == "species" {
+    printf "  0.01\t10\t10\tS\t%s\t      %s\n", $1, $5
+    if (++lines == 10500) exit
+}' "$work/krona/taxonomy.tab" > "$work/large.report"
+
 echo "Running: $command"
-docker run --rm --platform linux/amd64 --entrypoint bash -v "$work":/work -w /work "$image" \
-    -c "$command test.report -o chart.html --tax /work/krona" > /dev/null
+for report in test large; do
+    docker run --rm --platform linux/amd64 --entrypoint bash -v "$work":/work -w /work "$image" \
+        -c "$command $report.report -o $report.html --tax /work/krona" > /dev/null
+done
 
 failures=0
 magnitude() {  # <organism>: the number of reads the chart shows for it, empty if it isn't there
@@ -36,7 +44,7 @@ magnitude() {  # <organism>: the number of reads the chart shows for it, empty i
             print value
             exit
         }
-    ' "$work/chart.html"
+    ' "$work/test.html"
 }
 check() {  # <description> <expected> <actual>
     if [ "$2" = "$3" ]; then
@@ -49,7 +57,9 @@ check() {  # <description> <expected> <actual>
 check "Escherichia coli has its 800 reads" 800 "$(magnitude "Escherichia coli")"
 check "Staphylococcus aureus has its 50 reads" 50 "$(magnitude "Staphylococcus aureus")"
 check "the unclassified reads are in the chart" 100 "$(magnitude "No hits")"
-check "read counts aren't taken for taxa" 0 "$(grep -c 'Ancylobacter' "$work/chart.html")"
+check "read counts aren't taken for taxa" 0 "$(grep -c 'Ancylobacter' "$work/test.html")"
+check "the large report has 10500 taxa" 10500 "$(grep -c . "$work/large.report")"
+check "a large report gives only the chart" "large.html" "$(cd "$work" && ls -d large.html*)"
 
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"
