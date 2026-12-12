@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Stands in for DIAMOND when HUMAnN runs with save_disk_space, see rules/read_annotate/humann.smk.
+#
+# When HUMAnN starts DIAMOND, it has taken everything it needs from the alignment of bowtie2. So this deletes those
+# files, which lie next to the query, and then runs the real DIAMOND with the same options.
+set -euo pipefail
+
+query=""
+previous=""
+for option in "$@"; do
+    if [ "$previous" = "--query" ]; then
+        query="$option"
+    fi
+    previous="$option"
+done
+
+if [ -n "$query" ]; then
+    folder="$(dirname "$query")"
+    rm -f "$folder"/*_bowtie2_aligned.sam "$folder"/*_bowtie2_aligned.tsv
+fi
+
+exec "$HUMANN_REAL_DIAMOND" "$@"

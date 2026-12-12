@@ -3,6 +3,18 @@
 
 Version 0.6.*:
 -----------
+3: HUMAnN needs much less disk space. It kept every temporary file until its last line: the joined reads compressed,
+   uncompressed and once more without spaces in the names, the alignment as SAM, the index and DIAMOND's hits. The new
+   option read_annotate: humann: save_disk_space in params.yaml ("True" by default, also for projects without it)
+   writes the reads once and the SAM file without base qualities, and deletes each file after its last use. With
+   250,000 read pairs the peak went from 362 to 228 MiB, and from 578 to 260 MiB if the read names have spaces, with
+   the same result for the same order of reads (tested with the real bowtie2 and DIAMOND, and a stand-in for HUMAnN
+   itself that makes the same files; not yet run with the real HUMAnN). "False" leaves HUMAnN's files as they were. In
+   both cases a failed job doesn't leave its temporary files in results/read_annotate/humann any more, where each
+   attempt added its own, and HUMAnN's own log is now at the end of the rule's log. Such leftovers of older jobs
+   (<library>_humann_temp_<random letters>, without a running HUMAnN job) can be deleted. The warning about TMPDIR is
+   gone, as HUMAnN doesn't use it. As the rule changed, Snakemake would run finished HUMAnN jobs again:
+   --rerun-triggers mtime prevents that.
 2: createSampleSheet.sh finds more naming conventions and takes options instead of needing edits. -e/--ending sets
    the file ending (default fastq.gz, e.g. "-e fq.gz"). Without -1/-2 it recognises the markers _R1_/_R2_
    (Illumina), _R1./_R2. (as in S1_R1.fq.gz), .R1./.R2. and _1./_2. (ENA, SRA); -1/--forward and -2/--reverse give

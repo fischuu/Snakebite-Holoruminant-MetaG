@@ -357,11 +357,12 @@ Run HumanN3 over one sample
 - input: `nt_dbs=features["databases"]["humann_nt_dbs"]`
 - input: `mp_out=METAPHLAN / "profiled" / "{sample_id}.{library_id}.txt"`
 - output: `humann_out=HUMANN / "{sample_id}.{library_id}_genefamilies.tsv"`
-- output: `cat=temp(HUMANN / "{sample_id}.{library_id}_concatenated.fastq.gz")`
 - log: `HUMANN / "log" / "{sample_id}.{library_id}.log"`
 - benchmark: `HUMANN / "benchmark" / "{sample_id}.{library_id}.tsv"`
+- params: `folder=config["pipeline_folder"]`
 - params: `out_folder=HUMANN`
 - params: `out_name="{sample_id}.{library_id}"`
+- params: `save_disk=params["read_annotate"]["humann"].get("save_disk_space", "True")`
 - params: `additional_options=params["read_annotate"]["humann"]["additional_options"]`
 - container: `humann` (see `config/.docker.yml`)
 - escalation: medium

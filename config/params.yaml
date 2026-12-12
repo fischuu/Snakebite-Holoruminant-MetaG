@@ -15,6 +15,7 @@ read_annotate:
     X: 1000    # Default: 1000. Smaller is quicker, but makes the estimate less precise
   humann:
     additional_options: "--remove-temp-output"
+    save_disk_space: "True"  # Fewer and smaller temporary files, same results. "False" leaves them as HUMAnN makes them
 
 assemble:
   megahit:

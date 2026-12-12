@@ -165,11 +165,11 @@ This rule merges the profiles into one table with `merge_metaphlan_tables.py`. `
 
 ### `read_annotate__humann__run`
 
-HUMAnN doesn't use the pairing of the reads, so the rule simply puts both files together first, and this is valid for gzip files. The profile of MetaPhlAn is an input, which tells HUMAnN which species to look at first, so this rule runs after MetaPhlAn:
+HUMAnN doesn't use the pairing of the reads, so the rule simply puts both files together first. The profile of MetaPhlAn is an input, which tells HUMAnN which species to look at first, so this rule runs after MetaPhlAn:
 
 ```bash
-cat {input.forward_} {input.reverse_} > {output.cat}
-humann --input {output.cat} --output {params.out_folder} \
+gzip -cd {input.forward_} {input.reverse_} 2>> {log} | tr -d ' ' > "$reads"
+humann --input "$reads" --output {params.out_folder} \
        --threads {threads} \
        --protein-database {input.prot_dbs} \
        --nucleotide-database {input.nt_dbs} \
@@ -180,9 +180,10 @@ humann --input {output.cat} --output {params.out_folder} \
 
 | Option | Default | Meaning |
 |--------|---------|---------|
-| `read_annotate: humann: additional_options` | `--remove-temp-output` | Removes HUMAnN's large intermediate files |
+| `read_annotate: humann: additional_options` | `--remove-temp-output` | Removes HUMAnN's large intermediate files at the end |
+| `read_annotate: humann: save_disk_space` | `"True"` | Writes fewer and smaller intermediate files, and deletes each one after its last use. `"False"` leaves them as HUMAnN makes them |
 
-The rule prints a warning about `TMPDIR`: on large data sets this folder needs a lot of space.
+The intermediate files are in `results/read_annotate/humann/`, in a folder per library that the rule removes however the job ends. They can be much larger than the reads, so on large data sets this folder needs a lot of space, and `TMPDIR` doesn't matter. @sec-humann-disk explains which files these are, and what `save_disk_space` does about them.
 
 ### `read_annotate__humann__condense`
 
