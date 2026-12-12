@@ -25,8 +25,10 @@ rule read_annotate__krona__visualize:
     shell:
         """
         debug "input={input} output={output} krona_db={params.krona_db}" 2> {log}
-        # Columns of a Kraken2 report: 5 is the taxon, 3 the reads assigned directly to it
-        ktImportTaxonomy -t 5 -m 3 {input} -o {output} --tax {params.krona_db} 2>> {log} 1>&2
+        # Columns of a Kraken2 report: 5 is the taxon, 3 the reads assigned directly to it.
+        # -q 0: a report has no read names. Without it, Krona takes the percentages in column 1 for them, and writes
+        # one file per taxon next to the chart when the report has more than 10,000 lines.
+        ktImportTaxonomy -q 0 -t 5 -m 3 {input} -o {output} --tax {params.krona_db} 2>> {log} 1>&2
         """
 
 

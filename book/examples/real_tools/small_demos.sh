@@ -58,7 +58,7 @@ show "gzip -dc demos/sample.out.gz | grep -m 2 '^C'"
 show "gzip -dc demos/sample.out.gz | head -n 1"
 
 curl -sS --fail "$taxonomy" | tar -xzf - -C demos
-in_container "$krona_image" "ktImportTaxonomy -t 5 -m 3 sample.report -o chart.html --tax /w/krona" > demos/krona.log 2>&1
+in_container "$krona_image" "ktImportTaxonomy -q 0 -t 5 -m 3 sample.report -o chart.html --tax /w/krona" > demos/krona.log 2>&1
 
 echo "### Krona, from that report"
 show "tail -n 3 demos/krona.log"
