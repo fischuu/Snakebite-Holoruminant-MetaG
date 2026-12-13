@@ -78,6 +78,17 @@ kraken_summary <- load_tool("Kraken2", if (nrow(kraken) > 0) {
 # ---- Nonpareil ----
 nonpareil_file <- ra("nonpareil", "nonpareil.tsv")
 nonpareil <- load_tool("Nonpareil", if (file.exists(nonpareil_file)) read_table_quiet(nonpareil_file) else tibble())
+# The rule skips libraries with very few reads, which leaves an empty .npo file, and takes fewer query reads than X for
+# other small ones. The header of the .npo file has the number of reads (@R).
+nonpareil_reads <- load_tool("Nonpareil", map_dfr(libraries(), function(library) {
+  file <- ra("nonpareil", paste0(library, ".npo"))
+  if (!file.exists(file)) return(NULL)
+  header <- grep("^# @R:", readLines(file, n = 20, warn = FALSE), value = TRUE)
+  tibble(library = library, empty = file.size(file) == 0, reads = as.numeric(sub("^# @R: *", "", header[1])))
+}))
+nonpareil_x <- as.numeric(ctx$params$read_annotate$nonpareil$X %||% NA)
+nonpareil_skipped <- if (nrow(nonpareil_reads) > 0) filter(nonpareil_reads, empty)$library else character()
+nonpareil_reduced <- if (nrow(nonpareil_reads) > 0) filter(nonpareil_reads, !is.na(reads), reads < 10 * nonpareil_x)$library else character()
 
 # ---- NCyc ----
 read_ncyc <- function(file) {
@@ -261,7 +272,13 @@ section("Taxonomic classification with Kraken2", {
 
 ```{r nonpareil}
 section("Sequencing coverage with Nonpareil", {
-  if (nrow(nonpareil) == 0) {
+  if (length(nonpareil_skipped) > 0) {
+    para("**No estimate for:** ", paste0("`", nonpareil_skipped, "`", collapse = ", "), ". Nonpareil gave no result, most likely because there ",
+         "are fewer than 1,000 clean read pairs. Check in the preprocess report where the reads were lost.")
+  }
+  if (nrow(nonpareil) == 0 && length(nonpareil_skipped) > 0) {
+    para("No library has an estimate.")
+  } else if (nrow(nonpareil) == 0) {
     no_output("Nonpareil", "results/read_annotate/nonpareil/nonpareil.tsv")
   } else {
     para(
@@ -270,6 +287,11 @@ section("Sequencing coverage with Nonpareil", {
       "index. If coverage is low, many rare genomes can't be assembled, and more sequencing would help. If a curve has no model, shown here as `-`, the effort for 95% can't ",
       "be estimated: this is common at a low coverage."
     )
+    if (length(nonpareil_reduced) > 0) {
+      para("**Few reads:** ", paste0("`", nonpareil_reduced, "`", collapse = ", "), if (length(nonpareil_reduced) == 1) " has" else " have", " fewer than ", fmt_int(10 * nonpareil_x), " clean read pairs. ",
+           "Nonpareil takes at most 10% of the reads as query reads, so it used fewer than the ", fmt_int(nonpareil_x), " set in `params.yaml`, which ",
+           "makes the estimate less precise.")
+    }
     show_table(
       nonpareil %>% transmute(
         Library = sample_id, Coverage = fmt_pct(100 * C), Effort = fmt_bp(LR), `Effort for 95%` = fmt_bp(LRstar), `Model fit (R)` = fmt_num(modelR, 3),

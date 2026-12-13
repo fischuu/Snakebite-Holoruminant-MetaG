@@ -3,6 +3,13 @@
 
 Version 0.6.*:
 -----------
+5: Nonpareil no longer stops the workflow when a library has few reads. It takes at most 10% of the reads as query reads,
+   so with X: 1000, a library with fewer than 10,000 clean read pairs failed with "Reduce the number of query reads (-X)
+   to <= 10% of total reads". The rule counts the reads now and lowers X to 10% of them for such a library. A library with
+   fewer than 1,000 clean read pairs is skipped, with empty files. Both leave a WARNING in the log and a note in the
+   read_annotate report. nonpareil_summary.R also stopped if no library had a curve, and it now writes a table with only
+   the header. Results of libraries with enough reads are the same. As the rule changed, Snakemake runs Nonpareil again
+   for all libraries, which --rerun-triggers mtime prevents. tests/nonpareil checks all this with the real tool.
 4: Krona makes only the chart of a sample, and no thousands of small files any more. The rule didn't say that a Kraken2
    report has no read names, so Krona took its percentages for them, and for a report with more than 10,000 lines, it
    wrote a folder <sample>.<library>.html.files with one useless file per taxon. The rule has -q 0 now. Reads, taxa and

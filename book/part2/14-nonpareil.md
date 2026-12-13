@@ -47,12 +47,14 @@ Use it early, on all samples, in any metagenome project. The results help you to
 The rule `read_annotate__nonpareil__run` unpacks the forward reads, and it runs:
 
 ```bash
-nonpareil -s "${{prefix}}_1.fq" -T kmer -b "$prefix" -f fastq -t {threads} -X {params.X}
+nonpareil -s "${{prefix}}_1.fq" -T kmer -b "$prefix" -f fastq -t {threads} -X "$queries"
 ```
 
 `read_annotate__nonpareil__aggregate` then runs `workflow/scripts/nonpareil_summary.R`, which reads all `.npo` files with the R package, and it writes `nonpareil.tsv`, with one line per library.
 
 `-X` is the number of query reads, and `params.yaml` has 1000, the tool's own default. Fewer query reads are quicker, but they make the estimate less precise, so use a smaller value only for a quick test.
+
+Nonpareil refuses to use more than 10% of the reads as query reads. So the rule counts the reads first, and `$queries` is `X` or 10% of the reads, whichever is smaller. With `X: 1000`, this concerns libraries with fewer than 10,000 clean read pairs. Below 1,000, the rule skips Nonpareil and leaves empty files. In both cases there is a `WARNING` in the log and a note in the report of the module.
 
 ## On real data
 
@@ -61,7 +63,8 @@ nonpareil -s "${{prefix}}_1.fq" -T kmer -b "$prefix" -f fastq -t {threads} -X {p
 ## Pitfalls
 
 - **`-X` too low**, as just explained. This isn't a detail. On the small data of @sec-tutorial, with `X: 100`, two of three libraries got no model at all. With `X: 1000`, all three got one, and the sequencing needed for 95% coverage of the first library went from 17 Gb to 47 Gb, while the run still took only about a minute.
-- **Too little data.** With low coverage, the model can't be fitted. The values `C` and `LR` are still reported, but `modelR` and `LRstar` are `NA` in the summary, and `diversity` is 0, which doesn't mean a community without diversity. The R package warns with `Median of the curve is zero at 50% of the reads`. With even less data, Nonpareil can leave empty files. Their outputs are marked `touch()` in the rule, so that Snakemake can go on, and such a library is left out of the summary.
+- **Too little data.** With low coverage, the model can't be fitted. The values `C` and `LR` are still reported, but `modelR` and `LRstar` are `NA` in the summary, and `diversity` is 0, which doesn't mean a community without diversity. The R package warns with `Median of the curve is zero at 50% of the reads`. With fewer than 1,000 clean read pairs, the rule skips Nonpareil. The outputs are marked `touch()` in the rule, so they are empty files then, and Snakemake can go on. Such a library is left out of the summary.
+- **A library with fewer than 10,000 clean read pairs is a warning sign in itself.** A usual metagenome has millions. Before version 0.6.5, such a library stopped with `Reduce the number of query reads (-X) to ≤ 10% of total reads`. Now the workflow goes on, so look for the warning, and find out where the reads were lost.
 - **Too many reads for its memory.** Nonpareil has its own memory setting, `-R`, and on large read files it may use only part of the reads.
 - **Disk space.** The uncompressed file takes space until the rule deletes it, and if a job gets killed, it stays there.
 

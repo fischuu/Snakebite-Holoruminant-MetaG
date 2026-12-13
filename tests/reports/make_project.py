@@ -242,7 +242,10 @@ def read_annotate_module(root):
             [10.0, 100, 100, "S", 401, "        Prevotella sp."],
         ]))
         write(root, f"results/read_annotate/krona/standard/{library}.html", "<html></html>")
-        write(root, f"results/read_annotate/nonpareil/{library}.npo", "# @impl: Nonpareil\n0\t0\t0\t0\t0\t0\n1000\t0.1\t0.01\t0.1\t0.1\t0.1\n100000\t0.4\t0.02\t0.4\t0.4\t0.4\n")
+        # The rule skips a library with very few reads, which leaves an empty file. S3 has fewer than 10 * X reads.
+        read_count = 5000 if library == LIBS[2] else 1000000
+        curve = f"# @impl: Nonpareil\n# @R: {read_count}\n0\t0\t0\t0\t0\t0\n1000\t0.1\t0.01\t0.1\t0.1\t0.1\n100000\t0.4\t0.02\t0.4\t0.4\t0.4\n"
+        write(root, f"results/read_annotate/nonpareil/{library}.npo", "" if library == LIBS[1] else curve)
         write(root, f"results/read_annotate/humann/{library}_genefamilies.tsv", tsv([
             ["# Gene Family", f"{library}_Abundance-RPKs"], ["UNMAPPED", 500.0], ["UniRef90_A", 300.0], ["UniRef90_A|g__X.s__Y", 300.0], ["UniRef90_B", 200.0],
         ]))
@@ -270,7 +273,7 @@ def read_annotate_module(root):
                 handle.addfile(info, io.BytesIO(content.encode()))
     write(root, "results/read_annotate/nonpareil/nonpareil.tsv", tsv(
         [["sample_id", "kappa", "C", "LR", "modelR", "LRstar", "diversity"]]
-        + [[library, 0.1, 0.5, 1e8, 0.99, 1e9, 20.0] for library in LIBS[:3]]
+        + [[library, 0.1, 0.5, 1e8, 0.99, 1e9, 20.0] for library in (LIBS[0], LIBS[2])]
         + [[LIBS[3], 0.05, 0.1, 1e7, "NA", "NA", 0.0]]
     ))
     write(root, "results/read_annotate/singlem/singlem.tsv", tsv(

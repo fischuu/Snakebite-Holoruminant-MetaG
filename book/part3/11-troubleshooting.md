@@ -104,6 +104,12 @@ Before version 0.6.1, all DIAMOND jobs on a node copied a database into the same
 
 Before version 0.6.4, each chart of a large Kraken2 report came with a folder `<sample>.<library>.html.files`, which held one useless file per taxon. @sec-tool-krona says how to delete them.
 
+### Nonpareil: "Reduce the number of query reads (-X)"
+
+The library has fewer than 10,000 clean read pairs, or fewer than ten times your own `X`. Before version 0.6.5, this stopped the rule. Update the pipeline, and don't lower `X` in `params.yaml`, as this would make the estimates of all other libraries less precise. The rule now lowers it only for the small library, and skips libraries with fewer than 1,000 read pairs.
+
+Then find out why there are so few reads. The preprocess report shows how many were sequenced, and how many fastp and the host removal took away. Assembly and binning will hardly work for such a library either, so consider removing it from `samples.tsv`.
+
 ### eggNOG-mapper: waiting forever
 
 Before version 0.6.1, `contig_annotate__eggnog_orthology_chunk` waited for a lock folder `$DATA_DIR/.lock` while another job copied the database. If this other job was killed during the copy, the folder stayed there and other jobs on that node waited until their time limit ran out, with `Another job is copying the DB, waiting...` as the last line of the log. Update the pipeline: the lock is taken with `flock` now, and the system releases it when a job dies.
