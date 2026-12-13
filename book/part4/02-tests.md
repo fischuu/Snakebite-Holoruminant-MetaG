@@ -14,6 +14,10 @@
 
 `tests/krona/run_test.sh` uses the real Krona in its container with the pipeline's taxonomy, and it reads the options from the rule. It draws a small report written by hand, and checks that each organism has its reads. It also draws a report with 10,500 taxa, and checks that this gives only the chart, and no folder with one file per taxon. On the rule before version 0.6.4, this check fails, and on the rule before version 0.4.69, all checks on the charts fail.
 
+## The Nonpareil test
+
+`tests/nonpareil/run_test.sh` uses the real Nonpareil in its container and takes the commands from the rule. Its reads are made up, so it needs no data. It checks that a library with 10,000 reads gets 1000 query reads, that a library with fewer gets 10% of its reads, and that libraries with 999 reads and without any are skipped with a warning. An incomplete file must still stop the rule. It also checks the summary, with and without any curve. On the rule before version 0.6.5, 16 of its checks fail.
+
 ## The real results
 
 `tests/real_tools/` stores the numbers from the run in @sec-tutorial as a test. It has two parts.

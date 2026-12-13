@@ -146,7 +146,7 @@ them all, the rule's output is a marker file with the name of the prefix:
         "bowtie2-build --threads {threads} {input} {output.index}"
 ```
 
-Nonpareil uses it for another reason: on samples with too little data it doesn't produce its files, and an empty file then means "no result"
+Nonpareil uses it for another reason: the rule skips samples with too little data, and an empty file then means "no result"
 without making the whole workflow fail.
 
 ## `protected()`: guard against accidents

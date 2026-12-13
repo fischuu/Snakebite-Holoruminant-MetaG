@@ -238,20 +238,24 @@ This rule runs an R script that turns the hits into feature tables, `summary_a.t
 Nonpareil only uses one read of each pair, and it needs an uncompressed file:
 
 ```bash
-zcat {input.forward_} > "${{prefix}}_1.fq"
-nonpareil -s "${{prefix}}_1.fq" -T kmer -b "$prefix" -f fastq -t {threads} -X {params.X}
+lines=$(zcat {input.forward_} | tee "${{prefix}}_1.fq" | wc -l)
+reads=$((lines / 4))
+[...]
+nonpareil -s "${{prefix}}_1.fq" -T kmer -b "$prefix" -f fastq -t {threads} -X "$queries"
 rm -f "${{prefix}}_1.fq"
 ```
+
+It counts the reads while it unpacks them, as Nonpareil stops if the query reads are more than 10% of all reads. For a small library, the rule therefore lowers the number of query reads to 10%, and it skips Nonpareil if there are fewer than 1,000 reads.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `read_annotate: nonpareil: X` | 1000 | How many reads to compare against the rest. Smaller is quicker, but less precise. 1000 is the tool's own default |
 
-All four outputs are marked `touch()`. The reason is in the comment of the rule: on samples with little coverage Nonpareil may not converge, and it can then leave empty files. `touch()` makes sure that Snakemake still sees the files that it expects, as @sec-file-flags explains.
+All four outputs are marked `touch()`. The reason is in the comment of the rule: if a library is too small and Nonpareil is skipped, there are no results. `touch()` then makes empty files, so that Snakemake still sees the files that it expects, as @sec-file-flags explains.
 
 ### `read_annotate__nonpareil__aggregate`
 
-This rule runs `workflow/scripts/nonpareil_summary.R`, which reads all results and writes `nonpareil.tsv`, with one line per library. `read_annotate__nonpareil` is the target.
+This rule runs `workflow/scripts/nonpareil_summary.R`, which reads all results and writes `nonpareil.tsv`, with one line per library. Libraries without a result are left out. `read_annotate__nonpareil` is the target.
 
 ## nCycDB
 

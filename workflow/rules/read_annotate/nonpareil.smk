@@ -2,10 +2,13 @@ rule read_annotate__nonpareil__run:
     """Estimate sequence coverage/diversity for one sample with Nonpareil
 
     Nonpareil only takes one read of the pair, and needs a real (decompressed)
-    FASTQ file on disk -- it doesn't accept a process-substitution pipe. On
-    low-coverage samples it can legitimately fail to converge, in which case
-    it produces empty output files rather than erroring; the `touch()`
-    wrappers below make sure Snakemake still sees the expected outputs.
+    FASTQ file on disk -- it doesn't accept a process-substitution pipe.
+
+    It stops if the query reads (X) are more than 10% of all reads, so a
+    library with fewer than 10 * X reads gets as many query reads as it
+    allows. A library with fewer than 1000 reads is too small for any
+    estimate and is skipped: the `touch()` wrappers below then leave empty
+    output files, which the summary and the report take as "no estimate".
     """
     input:
         forward_=CLEAN_FORWARD,
@@ -38,8 +41,20 @@ rule read_annotate__nonpareil__run:
         prefix={NONPAREIL}/{wildcards.sample_id}.{wildcards.library_id}
         debug "threads={threads} X={params.X} prefix=$prefix"
 
-        zcat {input.forward_} > "${{prefix}}_1.fq"
-        nonpareil -s "${{prefix}}_1.fq" -T kmer -b "$prefix" -f fastq -t {threads} -X {params.X}
+        # Unpack and count in one go, so that a big file is read only once
+        lines=$(zcat {input.forward_} | tee "${{prefix}}_1.fq" | wc -l)
+        reads=$((lines / 4))
+        queries={params.X}
+
+        if [ "$reads" -lt 1000 ]; then
+            echo "WARNING: only $reads clean reads, too few for an estimate. Nonpareil is skipped, and its output is empty."
+        else
+            if [ "$queries" -gt $((reads / 10)) ]; then
+                queries=$((reads / 10))
+                echo "WARNING: only $reads clean reads. Nonpareil takes at most 10% as query reads, so X is $queries instead of {params.X}."
+            fi
+            nonpareil -s "${{prefix}}_1.fq" -T kmer -b "$prefix" -f fastq -t {threads} -X "$queries"
+        fi
         rm -f "${{prefix}}_1.fq"
         """
 

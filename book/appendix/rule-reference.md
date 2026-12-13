@@ -518,7 +518,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__nonpareil__run`**
 
-Estimate sequence coverage/diversity for one sample with Nonpareil Nonpareil only takes one read of the pair, and needs a real (decompressed) FASTQ file on disk -- it doesn't accept a process-substitution pipe. On low-coverage samples it can legitimately fail to converge, in which case it produces empty output files rather than erroring; the `touch()` wrappers below make sure Snakemake still sees the expected outputs.
+Estimate sequence coverage/diversity for one sample with Nonpareil Nonpareil only takes one read of the pair, and needs a real (decompressed) FASTQ file on disk -- it doesn't accept a process-substitution pipe. It stops if the query reads (X) are more than 10% of all reads, so a library with fewer than 10 * X reads gets as many query reads as it allows. A library with fewer than 1000 reads is too small for any estimate and is skipped: the `touch()` wrappers below then leave empty output files, which the summary and the report take as "no estimate".
 
 - input: `forward_=CLEAN_FORWARD`
 - output: `touch(NONPAREIL / f"{LIBRARY}.npa")`

@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
-# One line per library with the summary of its Nonpareil curve. Libraries on which Nonpareil did not
-# converge have an empty .npo file and are left out.
+# One line per library with the summary of its Nonpareil curve. Libraries with too few reads for
+# Nonpareil have an empty .npo file and are left out.
 #
 # Usage: nonpareil_summary.R <folder with the *.npo files> <output.tsv>
 
@@ -12,6 +12,13 @@ suppressPackageStartupMessages({
 arguments <- commandArgs(trailingOnly = TRUE)
 curves <- list.files(arguments[1], pattern = "\\.npo$", full.names = TRUE)
 curves <- curves[file.size(curves) > 0]
+
+# Nonpareil.set() stops without any curve, so write only the header then
+if (length(curves) == 0) {
+  message("WARNING: no library has a Nonpareil curve, so the summary is empty.")
+  writeLines(paste(c("sample_id", "kappa", "C", "LR", "modelR", "LRstar", "diversity"), collapse = "\t"), arguments[2])
+  quit(save = "no")
+}
 
 # If the coverage of a library is too low for a model, the summary of the set is a matrix of lists with
 # empty cells, and as.data.frame() would lose all values, also those of the other libraries. So take the

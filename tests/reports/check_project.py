@@ -70,6 +70,8 @@ def synthetic(project):
     check("read_annotate: classified share", float(row(kraken, "library", "S1.lib1")["classified_pct"]), 100 * 800 / 1000)
     nonpareil = table(project, "read_annotate", "nonpareil")
     check("read_annotate: no model stays empty", row(nonpareil, "sample_id", "S4.lib1")["LRstar"], "")
+    curves = {r["library"] for r in table(project, "read_annotate", "nonpareil_curves")}
+    check("read_annotate: a library that Nonpareil skipped has no curve", sorted(curves), ["S1.lib1", "S3.lib1", "S4.lib1"])
     humann = table(project, "read_annotate", "humann_per_library")
     check("read_annotate: unmapped share counts unstratified rows only", float(humann[0]["unmapped_pct"]), 50.0)
     ncyc = table(project, "read_annotate", "ncyc_per_library")
