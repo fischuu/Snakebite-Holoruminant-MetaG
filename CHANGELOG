@@ -3,6 +3,16 @@
 
 Version 0.6.*:
 -----------
+6: An assembly that allows no bins no longer stops the pipeline. MaxBin2 stopped with "the dataset cannot be binned
+   (the medium of marker gene number <= 1)" when it found too few marker genes, and with an error of FragGeneScan when
+   no contig had min_contig_len; CONCOCT stopped with "Not enough contigs pass the threshold filter" when fewer than
+   two pieces had 1,000 bp. The rules now take exactly these cases as "no bins": the folder stays empty and the log
+   has a WARNING. Other errors still stop the rule, and MaxBin2 now also fails if it ends with 0 but without a result,
+   as after a missing file. MetaBAT2, which already wrote no bins without an error, and MAGScoT, when no binner found
+   a bin, also leave a WARNING. If no assembly has any bin at all, dRep stops with a message that says so, instead of
+   an error of dRep. Tested with the real tools on poor, short and tiny assemblies, and on a real one, which gives as
+   many bins as before. As the rules changed, Snakemake would run the binners again: --rerun-triggers mtime prevents
+   that.
 5: Nonpareil no longer stops the workflow when a library has few reads. It takes at most 10% of the reads as query reads,
    so with X: 1000, a library with fewer than 10,000 clean read pairs failed with "Reduce the number of query reads (-X)
    to <= 10% of total reads". The rule counts the reads now and lowers X to 10% of them for such a library. A library with
