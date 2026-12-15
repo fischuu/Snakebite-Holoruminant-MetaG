@@ -1,0 +1,30 @@
+### eukaryote__4cac__extract_graph: its log, and the log of a failed attempt (0.6.8)
+# Run on 2026-12-15 with Snakemake 9.11.6, the rule's real command and the pipeline's shell.prefix, outside the container
+# (gzip in place of pigz), on the archive of metaSPAdes of real_tools_spades (ERR2019410), and on an archive of
+# metaSPAdes' folder without contigs.paths (broken), made for this test.
+$ cat results/eukaryote/4cac/ERR2019410.extract_graph.log
+2026-12-15 10:38:46 Assembly ERR2019410: extracting contigs, contig paths and assembly graph
+from results/assemble/metaspades/ERR2019410.tar.gz (71M), on 1d76ffa23650
+results/assemble/metaspades/ERR2019410/contigs.paths
+results/assemble/metaspades/ERR2019410/contigs.fasta
+results/assemble/metaspades/ERR2019410/assembly_graph_with_scaffolds.gfa
+2026-12-15 10:38:47 Extracted
+2026-12-15 10:38:47 Done: 24362 contigs, 26813 segments in the assembly graph
+
+$ ls results/eukaryote/4cac/ | grep broken
+broken
+broken.extract_graph.log
+broken.extract_graph.log.try1
+broken.extract_graph.log.try2
+
+$ cat results/eukaryote/4cac/broken.extract_graph.log
+2026-12-15 10:39:10 Assembly broken: extracting contigs, contig paths and assembly graph
+from results/assemble/metaspades/broken.tar.gz (4.0K), on 28f2fe58ece3
+results/assemble/metaspades/broken/contigs.fasta
+results/assemble/metaspades/broken/assembly_graph_with_scaffolds.gfa
+tar: */broken/contigs.paths: Not found in archive
+tar: Exiting with failure status due to previous errors
+ERROR: tar failed (exit code 2), see its messages above. 'Not found in archive' means that the
+archive lacks this file of metaSPAdes, and 'unexpected end of file' that the archive is incomplete.
+This lists what the archive has: tar -tzf results/assemble/metaspades/broken.tar.gz
+FAILED with exit code 1 at 2026-12-15 10:39:10, on 28f2fe58ece3. This log is also in results/eukaryote/4cac/broken.extract_graph.log.try2.

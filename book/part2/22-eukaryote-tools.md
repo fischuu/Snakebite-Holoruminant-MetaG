@@ -105,6 +105,7 @@ This comes from a third-party image, `metagenlab/4cac:1.0`, with the scripts in 
 ## Pitfalls
 
 - **MEGAHIT or your own assemblies.** The target does nothing then, as @sec-module-eukaryote explains.
+- **Assemblies named like a k-mer folder.** metaSPAdes' folder of the last k-mer size, such as `K55/`, has its own assembly graph. Before version 0.6.8, an assembly named `55` or `5` got this one too when its files were extracted, and the rule stopped with "mv: cannot stat".
 - **Memory.** The resource sets of this rule escalate up to `highmem`, as large graphs can take a lot of it. Its use grows with the number of contigs, and metaSPAdes keeps all the short ones. On 7 GB, 24,362 contigs fit, and 94,759 didn't, with 8 or with 2 processes. Fewer processes don't solve this.
 
 ## Reference

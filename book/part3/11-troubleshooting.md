@@ -7,7 +7,7 @@ Something will fail. With this many tools, this isn't a sign that you did anythi
 Work through these from the outside in:
 
 1. **Snakemake's output.** Look for the `Error in rule` block. It tells you the rule, the wildcards, the log files and the SLURM job number.
-2. **The rule's log**, the file under `log:` in the block. This is what the tool itself said, and it's usually where the answer is. If the rule uses the `.try` pattern, look at `{log}.try1` as well, as a successful run renames this file, but a failed one doesn't.
+2. **The rule's log**, the file under `log:` in the block. This is what the tool itself said, and it's usually where the answer is. If the rule uses the `.try` pattern, the log of a failed attempt is also in `{log}.try1`, `{log}.try2` and so on, and `{log}` ends with a line that starts with `FAILED`. Before version 0.6.8, `{log}` stayed empty then, and the message was only in the `.try` files.
 3. **The job log**, in `.snakemake/slurm_logs/rule_<name>/<wildcards>/<jobid>.log`. This holds what Snakemake printed within the job. It's useful if the rule's log is empty.
 4. **SLURM's view**, which tells you whether the job was killed:
 

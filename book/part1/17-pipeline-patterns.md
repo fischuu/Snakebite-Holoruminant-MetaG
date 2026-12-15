@@ -251,6 +251,8 @@ shell.prefix(
 
 The first of those lines is essential. `shell.prefix` replaces Snakemake's default prefix, which is what normally turns on strict mode, so it has to be repeated here (@sec-strict-mode). This pipeline learned that the hard way.
 
+The real prefix in `workflow/Snakefile` has two more parts: it creates `$TMPDIR` if a container doesn't see it, and it sets a trap that copies the log of a failed attempt to `{log}`, as @sec-logs-resources explains.
+
 So each rule can write `debug "sample={wildcards.sample} threads={threads}"`. The message goes to stderr, and so into the log file when the rule has redirected it. With the variable unset, nothing is printed. It reaches the rules because SLURM jobs and containers inherit the environment here.
 
 ```bash
