@@ -1829,7 +1829,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`eukaryote__remag__filter`**
 
-Classify one assembly's contigs with REMAG's HyenaDNA eukaryote filter Columns: contig_id, length, prediction (eukaryote / non_eukaryote), eukaryote_prob, confidence, num_windows, resampled. Contigs shorter than min_contig_length are not in it. REMAG names its files after the input ({assembly_id}.fa.gz -> {assembly_id}.fa_*). The classification table is copied next to the other tools' tables; the REMAG folder is kept as is, because eukaryote__remag__bin resumes from it. If the classifier can't be loaded, or a batch fails, REMAG keeps those contigs as eukaryotic and only logs it; both are turned into failures here.
+Classify one assembly's contigs with REMAG's HyenaDNA eukaryote filter Columns: contig_id, length, prediction (eukaryote / non_eukaryote), eukaryote_prob, confidence, num_windows, resampled. Contigs shorter than min_contig_length are not in it. REMAG names its files after the input ({assembly_id}.fa.gz -> {assembly_id}.fa_*). The classification table is copied next to the other tools' tables; the REMAG folder is kept as is, because eukaryote__remag__bin resumes from it. If the classifier can't be loaded, or a batch fails, REMAG keeps those contigs as eukaryotic and only logs it; both are turned into failures here. If no contig is eukaryotic, REMAG writes no filtered FASTA; it's then left empty here.
 
 - input: `assembly=CONTIGS`
 - output: `tsv=EUK_REMAG / "{assembly_id}.tsv"`
@@ -1844,7 +1844,7 @@ Classify one assembly's contigs with REMAG's HyenaDNA eukaryote filter Columns: 
 
 **`eukaryote__remag__bin`**
 
-Bin one assembly's eukaryotic contigs with REMAG Runs in eukaryote__remag__filter's folder, where REMAG finds its own filtered FASTA and skips classifying again. Skipped, with an empty bins folder and a header-only bins.csv, when the contigs called eukaryotic add up to less than min_bin_size: no bin could pass the size cutoff then, and REMAG exits with an error when it has (nearly) nothing to bin.
+Bin one assembly's eukaryotic contigs with REMAG Runs in eukaryote__remag__filter's folder, where REMAG finds its own filtered FASTA and skips classifying again. Skipped, with an empty bins folder and a header-only bins.csv, when the contigs called eukaryotic add up to less than min_bin_size, or to nothing: no bin could pass the size cutoff then, and REMAG exits with an error when it has (nearly) nothing to bin.
 
 - input: `assembly=CONTIGS`
 - input: `tsv=EUK_REMAG / "{assembly_id}.tsv"`

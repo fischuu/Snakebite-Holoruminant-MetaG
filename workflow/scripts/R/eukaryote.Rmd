@@ -38,7 +38,8 @@ fourcac <- load_tool("4CAC", map_dfr(assemblies, function(a) {
 remag <- load_tool("REMAG", map_dfr(assemblies, function(a) {
   file <- eu("remag", paste0(a, ".tsv"))
   if (!file.exists(file)) return(NULL)
-  read_table_quiet(file) %>%
+  # The table has only its header if no contig had REMAG's minimum length, and the numbers would then be read as text
+  read_table_quiet(file, col_types = cols(length = col_double(), eukaryote_prob = col_double(), .default = col_character())) %>%
     transmute(assembly_id = a, contig = contig_id, class = prediction, length, probability = eukaryote_prob)
 }))
 remag_bins <- load_tool("REMAG", map_dfr(assemblies, function(a) {

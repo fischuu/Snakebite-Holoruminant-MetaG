@@ -169,6 +169,7 @@ Two precautions in these rules are worth noting:
 - **`min_contig_length` must stay the same** between the two steps, or REMAG refuses to resume.
 - **Bins aren't in the catalogue.** They don't go through CheckM2, MAGScoT or dRep. Check them with a tool for eukaryotes.
 - **Time.** The rule can escalate to `longrun` and `highmem_longrun`, as training takes long without a GPU.
+- **No eukaryotic contig.** REMAG then writes no filtered FASTA and only logs a warning, also when no contig is long enough. The rule leaves the FASTA empty, with a `WARNING` in its log, and the binning is skipped. Before version 0.6.9, this stopped the pipeline with a `MissingOutputException`.
 
 ## Reference
 
