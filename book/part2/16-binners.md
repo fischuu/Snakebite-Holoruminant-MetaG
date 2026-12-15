@@ -128,6 +128,7 @@ The rest of the rule renames the bins to `.fa` and compresses them. Other files 
 
 - **Few marker genes.** With a small assembly, it may find too few marker genes to start, and it then stops with "the dataset cannot be binned". On small test data, this is what to expect. The rule takes this as "no bins" for this assembly and goes on, and also when no contig is long enough. Before version 0.6.6, this stopped the pipeline.
 - **Long run time.** On large assemblies, MaxBin2 can be the slowest of the three.
+- **Jobs at the same time.** MaxBin2 writes a file named after the current second into the folder it runs in. Two runs that start in the same second in the same folder get in each other's way, and one stops with "Cannot run Bowtie2" (or FragGeneScan, or HMMER3), and with exit code 0. So the rule runs each job in its own folder. Before version 0.6.7, this happened in the project folder.
 
 ## Reference
 

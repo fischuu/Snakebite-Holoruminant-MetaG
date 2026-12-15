@@ -3,6 +3,14 @@
 
 Version 0.6.*:
 -----------
+7: MaxBin2 jobs no longer get in each other's way. MaxBin2 checks its helper programs through a file tmp_<current
+   second> in the folder it runs in, which was the project folder for all jobs. Two MaxBin2 jobs that started in the
+   same second used the same file, and one of them stopped with "Cannot run Bowtie2. Please indicate the file
+   directory in 'setting' file." (or FragGeneScan, HMMER3) and exit code 0. Since 0.6.6 this stops the rule, but
+   before, it passed as "no bins", so older projects may have lost the bins of MaxBin2 for some assemblies, and with
+   them some MAGs: grep -l "Cannot run" results/assemble/maxbin2/*.log finds them. Each job now runs MaxBin2 in its
+   own output folder. Tested with four jobs that start at once: with 0.6.6, two of them failed, now all four give
+   their bins. As the rule changed, Snakemake would run MaxBin2 again: --rerun-triggers mtime prevents that.
 6: An assembly that allows no bins no longer stops the pipeline. MaxBin2 stopped with "the dataset cannot be binned
    (the medium of marker gene number <= 1)" when it found too few marker genes, and with an error of FragGeneScan when
    no contig had min_contig_len; CONCOCT stopped with "Not enough contigs pass the threshold filter" when fewer than
