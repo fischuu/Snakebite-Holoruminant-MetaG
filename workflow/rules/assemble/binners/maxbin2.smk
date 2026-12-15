@@ -46,9 +46,18 @@ rule assemble__maxbin2__run:
             exit 0
         fi
 
+        # MaxBin2 checks its helper programs through a file tmp_<current second> in the working directory, which is
+        # the project folder for all jobs. Two MaxBin2 jobs that started in the same second used the same file, and one
+        # of them then stopped with "Cannot run Bowtie2" (with exit code 0, which used to pass as "no bins"). So it runs
+        # in its own output folder, with absolute paths.
+        contigs=$(realpath {input.contigs})
+        out=$(realpath {output})
         status=0
-        run_MaxBin.pl -contig {input.contigs} -abund {output}/maxbin2.coverage -out {output}/maxbin2 \
-            -min_contig_length {params.min_contig} -thread {threads} || status=$?
+        (
+            cd "$out" &&
+            run_MaxBin.pl -contig "$contigs" -abund "$out/maxbin2.coverage" -out "$out/maxbin2" \
+                -min_contig_length {params.min_contig} -thread {threads}
+        ) || status=$?
         if grep -q "the dataset cannot be binned" {log}; then
             echo "WARNING: MaxBin2 found too few marker genes in this assembly, so it has no bins of MaxBin2"
             find {output} -mindepth 1 -delete

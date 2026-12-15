@@ -191,7 +191,7 @@ run_MaxBin.pl -contig {input.contigs} -abund {output}/maxbin2.coverage -out {out
 
 Note what the comment of the rule points out: column 7 of `samtools coverage` is the mean depth, which is the abundance that MaxBin2 asks for, and not column 5, the number of covered bases. Also, with several libraries, `samtools coverage` adds them up into one value.
 
-Before MaxBin2, the rule counts the contigs that are long enough, and afterwards it handles the case of too few marker genes, as described above. It then renames `.fasta` to `.fa`, compresses the bins, and removes the other files of MaxBin2. The target is `assemble__maxbin2`.
+Before MaxBin2, the rule counts the contigs that are long enough, and afterwards it handles the case of too few marker genes, as described above. MaxBin2 runs in its own output folder, as it checks its helper programs through a file whose name is only the current second. In the project folder, which all jobs share, two jobs that started in the same second used the same file, and one of them stopped with "Cannot run Bowtie2". It then renames `.fasta` to `.fa`, compresses the bins, and removes the other files of MaxBin2. The target is `assemble__maxbin2`.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
