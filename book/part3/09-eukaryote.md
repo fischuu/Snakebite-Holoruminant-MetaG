@@ -101,6 +101,8 @@ if grep -q -E "HyenaDNA classifier not found|Failed to initialize HyenaDNA class
 
 The reason is in the comment: if the classifier can't be loaded, or a batch fails, REMAG keeps those contigs as eukaryotic and only writes this to its log. A wrong result without an error is the worst kind, so the rule turns this into a failure.
 
+The opposite case is a result, and the rule treats it as one. If REMAG finds no eukaryotic contig, it writes its table, but no filtered FASTA, and only logs "No eukaryotic sequences found, keeping all sequences". This also happens when no contig has `min_contig_length`, as REMAG then classifies none, and its table has only a header. The rule then leaves the FASTA empty and writes a line that starts with `WARNING` into its log, and the next rule skips the binning. Before version 0.6.9, Snakemake stopped with a `MissingOutputException` here. If the FASTA is missing and REMAG's log doesn't say why, the rule still fails.
+
 ### `eukaryote__remag__bin`
 
 This rule runs in the folder of the previous one, where REMAG finds its results and doesn't need to classify again. It first adds up the length of the contigs that were called eukaryotic:
@@ -108,11 +110,11 @@ This rule runs in the folder of the previous one, where REMAG finds its results 
 ```bash
 if awk -F '\\t' -v min_bp={params.min_bin_size} '
         NR > 1 && $3 == "eukaryote" {{ bp += $2 }}
-        END {{ printf "%d bp classified eukaryotic\\n", bp; exit !(bp < min_bp) }}
+        END {{ printf "%d bp classified eukaryotic\\n", bp; exit !(bp == 0 || bp < min_bp) }}
     ' {input.tsv}; then
 ```
 
-If this is less than the smallest allowed bin, no bin is possible, and REMAG would stop with an error. So the rule skips the binning, and writes an empty `bins/` folder and a `bins.csv` with only a header. Otherwise, it runs REMAG with one `--coverage` per mapping of the assembly, which the function `compose_coverage_args_for_remag` builds. So this rule needs the mappings of the module `assemble`. `eukaryote__remag` is the target.
+If this is less than the smallest allowed bin, or nothing at all, no bin is possible, and REMAG would stop with an error. So the rule skips the binning, and writes an empty `bins/` folder and a `bins.csv` with only a header. Otherwise, it runs REMAG with one `--coverage` per mapping of the assembly, which the function `compose_coverage_args_for_remag` builds. So this rule needs the mappings of the module `assemble`. `eukaryote__remag` is the target.
 
 | Option | Default | Meaning |
 |--------|---------|---------|

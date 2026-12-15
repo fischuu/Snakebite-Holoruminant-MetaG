@@ -8,7 +8,8 @@ rule eukaryote__remag__filter:
     classification table is copied next to the other tools' tables; the REMAG folder is kept
     as is, because eukaryote__remag__bin resumes from it. If the classifier can't be loaded,
     or a batch fails, REMAG keeps those contigs as eukaryotic and only logs it; both are
-    turned into failures here.
+    turned into failures here. If no contig is eukaryotic, REMAG writes no filtered FASTA;
+    it's then left empty here.
     """
     input:
         assembly=CONTIGS,
@@ -59,6 +60,21 @@ rule eukaryote__remag__filter:
             exit 1
         fi
 
+        # If REMAG finds no eukaryotic contig, it writes its table but no filtered FASTA, and only logs a warning. This
+        # also happens when no contig has min_contig_length, as REMAG then classifies none. That's a result: the FASTA
+        # stays empty, and eukaryote__remag__bin then skips binning.
+        if [ ! -f {output.filtered} ]; then
+            if grep -q "No eukaryotic sequences found" {params.out_dir}/remag*.log "$try_log" 2> /dev/null; then
+                classified=$(($(wc -l < {params.out_dir}/{wildcards.assembly_id}.fa_hyenadna_classification.tsv) - 1))
+                echo "WARNING: REMAG classified $classified contigs (those of {params.min_contig_length} bp or more)" \
+                    "and found no eukaryotic one, so this assembly has no eukaryotic contigs of REMAG"
+                : > {output.filtered}
+            else
+                echo "REMAG wrote no {output.filtered}, and its log doesn't say why. See {params.out_dir}/remag*.log"
+                exit 1
+            fi
+        fi
+
         cp {params.out_dir}/{wildcards.assembly_id}.fa_hyenadna_classification.tsv {output.tsv}
 
         mv "$try_log" {log}
@@ -70,8 +86,9 @@ rule eukaryote__remag__bin:
 
     Runs in eukaryote__remag__filter's folder, where REMAG finds its own filtered FASTA and
     skips classifying again. Skipped, with an empty bins folder and a header-only bins.csv,
-    when the contigs called eukaryotic add up to less than min_bin_size: no bin could pass
-    the size cutoff then, and REMAG exits with an error when it has (nearly) nothing to bin.
+    when the contigs called eukaryotic add up to less than min_bin_size, or to nothing: no bin
+    could pass the size cutoff then, and REMAG exits with an error when it has (nearly) nothing
+    to bin.
     """
     input:
         assembly=CONTIGS,
@@ -111,10 +128,11 @@ rule eukaryote__remag__bin:
         exec > "$try_log" 2>&1
         debug "assembly_id={wildcards.assembly_id} threads={threads} out_dir={params.out_dir} min_bin_size={params.min_bin_size} coverage={params.coverage}"
 
-        # Prints the eukaryotic total, and succeeds only if it is below min_bin_size.
+        # Prints the eukaryotic total, and succeeds only if it is below min_bin_size, or 0, as when the filter found no
+        # eukaryotic contig: there's nothing to bin then, even with a min_bin_size of 0.
         if awk -F '\\t' -v min_bp={params.min_bin_size} '
                 NR > 1 && $3 == "eukaryote" {{ bp += $2 }}
-                END {{ printf "%d bp classified eukaryotic\\n", bp; exit !(bp < min_bp) }}
+                END {{ printf "%d bp classified eukaryotic\\n", bp; exit !(bp == 0 || bp < min_bp) }}
             ' {input.tsv}; then
             echo "below min_bin_size ({params.min_bin_size} bp), no bin possible; skipping REMAG binning"
             mkdir -p {output.bins}

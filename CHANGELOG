@@ -3,6 +3,17 @@
 
 Version 0.6.*:
 -----------
+9: An assembly without eukaryotic contigs no longer stops REMAG's filter. If REMAG finds no eukaryotic contig, also
+   when no contig has min_contig_length (it then classifies none), it writes its table but no filtered FASTA, logs "No
+   eukaryotic sequences found, keeping all sequences" and exits with 0; Snakemake then stopped with a
+   MissingOutputException. The rule now leaves the FASTA empty, with a WARNING that says how many contigs were
+   classified, and fails only if the FASTA is missing without this message. eukaryote__remag__bin also skips when
+   nothing is eukaryotic, even with a min_bin_size of 0. The eukaryote report reads REMAG's tables with fixed column
+   types: a table with only its header made it drop REMAG's results of all assemblies ("Can't combine <character> and
+   <double>"). Tested with Snakemake and a stand-in for REMAG that follows the code of REMAG 0.5.1, on an assembly
+   with only short contigs, one without eukaryotic contigs, and one with them, and by rendering the eukaryote report
+   with all three. As both rules of REMAG changed, Snakemake would run them again, and the binning takes long:
+   --rerun-triggers mtime prevents that.
 8: A failed attempt no longer leaves an empty log. Rules that write a log per attempt
    (try_log={log}.try{resources.attempt}) only renamed it to {log} when they succeeded, so after a failure, {log} was
    empty (Snakemake leaves it), the message was only in {log}.try1, and SLURM's log showed nothing. A trap in
