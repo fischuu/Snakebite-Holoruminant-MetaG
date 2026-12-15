@@ -156,6 +156,14 @@ All three binners get the contigs and the mappings, and all three produce a fold
 
 These rules declare a whole folder as output with `directory()`, because nobody can know beforehand how many bins there will be.
 
+A small or poor assembly may not allow any bin. MetaBAT2 then simply writes none, but MaxBin2 and CONCOCT stop with an error. The rules catch exactly these cases, as they're a result and not a problem: the folder stays empty, the log has a line that starts with `WARNING`, and the pipeline goes on. Every other error still stops the rule. So one poor assembly doesn't stop a whole project, and its other binners and assemblies still count.
+
+| Binner | When it can't bin | What the rule does |
+|--------|-------------------|--------------------|
+| MaxBin2 | No contig has `min_contig_len` or more (FragGeneScan then gets nothing), or it finds too few marker genes to start | Checks the length first, and accepts the message about marker genes. Since MaxBin2 ends with 0 after some errors, such as a missing file, success needs its summary file |
+| CONCOCT | Fewer than two pieces of 1,000 bp or more | Accepts this message in CONCOCT's own log, and shows the log |
+| MetaBAT2 | Writes no bin, without an error | Only writes the warning |
+
 ### `assemble__concoct__run`
 
 The rule follows the steps of CONCOCT's manual:
@@ -178,12 +186,12 @@ MaxBin2 only takes one abundance value per contig:
 ```bash
 samtools coverage {input.alignments} | sed '/^#/d' | cut -f 1,7 > {output}/maxbin2.coverage
 run_MaxBin.pl -contig {input.contigs} -abund {output}/maxbin2.coverage -out {output}/maxbin2 \
-    -min_contig_length {params.min_contig} -thread {threads}
+    -min_contig_length {params.min_contig} -thread {threads} || status=$?
 ```
 
 Note what the comment of the rule points out: column 7 of `samtools coverage` is the mean depth, which is the abundance that MaxBin2 asks for, and not column 5, the number of covered bases. Also, with several libraries, `samtools coverage` adds them up into one value.
 
-The rule then renames `.fasta` to `.fa`, compresses the bins, and removes the other files of MaxBin2. The target is `assemble__maxbin2`.
+Before MaxBin2, the rule counts the contigs that are long enough, and afterwards it handles the case of too few marker genes, as described above. It then renames `.fasta` to `.fa`, compresses the bins, and removes the other files of MaxBin2. The target is `assemble__maxbin2`.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
@@ -249,7 +257,9 @@ Rscript --vanilla {params.script_folder}/MAGScoT/MAGScoT.R -i {input.contigs_to_
 touch {output}
 ```
 
-Look at the `||`. A poor assembly can leave MAGScoT without a viable bin, and it reports this by failing. The rule treats this as a result and not as a problem, and it continues with empty tables, so that one bad assembly doesn't stop a whole project. **This also hides real failures of MAGScoT**, so if an assembly has no bins, read this log.
+If no binner found a bin in this assembly, the table of the previous rule is empty, and the rule doesn't start MAGScoT at all. It writes a warning and empty tables.
+
+Look at the `||`. A poor assembly can also leave MAGScoT without a viable bin, and it reports this by failing. The rule treats this as a result and not as a problem, and it continues with empty tables, so that one bad assembly doesn't stop a whole project. **This also hides real failures of MAGScoT**, so if an assembly has no bins, read this log.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
@@ -286,6 +296,8 @@ dRep dereplicate {DREP} -g {input}/*.fa -p {threads} \
 ```
 
 The `rm` removes what a failed attempt may have left, because dRep won't start in such a folder. @sec-tool-drep explains the method.
+
+Before dRep, the rule checks that at least one assembly has a bin. Assemblies without bins are fine, but if there's no bin at all, there's nothing to dereplicate, and the rule stops with a message that says so. `quantify` and `mag_annotate` need the catalogue, while `read_annotate`, `contig_annotate` and `eukaryote` can still run on their own.
 
 After dRep, the rule checks that there are genomes, and it stops with a message if there aren't. This is needed because dRep can report that CheckM failed, and still exit with 0.
 
@@ -336,4 +348,5 @@ This rule concatenates all genomes into one file, `dereplicated_genomes.fa.gz`, 
 - Three binners sort the contigs into bins, and MAGScoT makes the best set out of them.
 - dRep reduces the bins of all assemblies to one catalogue, with about one genome per species.
 - The contig names carry information, and they must keep their format.
+- An assembly that allows no bins is a result: the binners and MAGScoT leave a `WARNING` in their logs and go on. Only if no assembly has any bin does dRep stop.
 - A failure of MAGScoT is treated as "no bins", so check its log if bins are missing.

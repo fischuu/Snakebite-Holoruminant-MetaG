@@ -68,6 +68,7 @@ The rule uses the default settings of CONCOCT, and it doesn't filter bins by siz
 - **Few samples.** With a single sample, the coverage signal is nearly useless.
 - **Memory.** The size of the matrix grows with the number of contigs and samples.
 - **Many small bins.** That's expected, and it's no reason for concern, as long as a refinement step follows.
+- **Too few contigs.** If fewer than two pieces have 1,000 bp or more, CONCOCT stops with "Not enough contigs pass the threshold filter". The rule takes this as "no bins" for this assembly and goes on.
 
 ## Reference
 
@@ -125,7 +126,7 @@ The rest of the rule renames the bins to `.fa` and compresses them. Other files 
 
 ## Pitfalls
 
-- **Few marker genes.** With a small assembly, it may find too few marker genes to start, and it then produces no bins. On small test data, this is what to expect.
+- **Few marker genes.** With a small assembly, it may find too few marker genes to start, and it then stops with "the dataset cannot be binned". On small test data, this is what to expect. The rule takes this as "no bins" for this assembly and goes on, and also when no contig is long enough. Before version 0.6.6, this stopped the pipeline.
 - **Long run time.** On large assemblies, MaxBin2 can be the slowest of the three.
 
 ## Reference

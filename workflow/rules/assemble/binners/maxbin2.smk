@@ -31,8 +31,32 @@ rule assemble__maxbin2__run:
         # the number of covered bases, and so grows with the length of a contig.
         samtools coverage {input.alignments} | sed '/^#/d' | cut -f 1,7 > {output}/maxbin2.coverage
 
+        # A small or poor assembly may not allow bins: MaxBin2 then stops with an error, either as no contig is long
+        # enough (FragGeneScan gets nothing), or as it finds too few marker genes to start. That's a result, and this
+        # assembly then has no bins of MaxBin2. Other errors still stop the rule. As MaxBin2 ends with 0 after some of
+        # them, such as a missing file, only its summary counts as success.
+        long_contigs=$(zcat {input.contigs} | awk -v min={params.min_contig} '
+            /^>/ {{ if (len >= min) n++; len = 0; next }}
+            {{ len += length($0) }}
+            END {{ if (len >= min) n++; print n + 0 }}')
+        debug "contigs of at least {params.min_contig} bp: $long_contigs"
+        if [ "$long_contigs" -eq 0 ]; then
+            echo "WARNING: no contig of this assembly has {params.min_contig} bp or more, so it has no bins of MaxBin2"
+            rm -f {output}/maxbin2.coverage
+            exit 0
+        fi
+
+        status=0
         run_MaxBin.pl -contig {input.contigs} -abund {output}/maxbin2.coverage -out {output}/maxbin2 \
-            -min_contig_length {params.min_contig} -thread {threads}
+            -min_contig_length {params.min_contig} -thread {threads} || status=$?
+        if grep -q "the dataset cannot be binned" {log}; then
+            echo "WARNING: MaxBin2 found too few marker genes in this assembly, so it has no bins of MaxBin2"
+            find {output} -mindepth 1 -delete
+            exit 0
+        elif [ "$status" -ne 0 ] || [ ! -s {output}/maxbin2.summary ]; then
+            echo "MaxBin2 failed (exit code $status). Its messages are above."
+            exit 1
+        fi
 
         # The rest of the pipeline expects <bin>.fa.gz, and only the bins stay
         find {output} -name "*.fasta" | while read -r bin; do

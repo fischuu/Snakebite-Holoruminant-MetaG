@@ -43,6 +43,11 @@ rule assemble__metabat2__run:
 
         rm -f "${{bams[@]}}" "$depth" "$pairs"
         find {output} -name "*.fa" -exec pigz -9 {{}} +
+
+        # A small or poor assembly can leave MetaBAT2 without bins. That's no error for MetaBAT2 either.
+        if [ -z "$(find {output} -name '*.fa.gz' -print -quit)" ]; then
+            echo "WARNING: MetaBAT2 formed no bins for this assembly"
+        fi
         """
 
 

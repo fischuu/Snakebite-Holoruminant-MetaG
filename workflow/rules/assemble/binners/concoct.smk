@@ -41,9 +41,22 @@ rule assemble__concoct__run:
         debug "libraries=${{#bams[@]}}"
         concoct_coverage_table.py "$bins/contigs_10K.bed" "${{bams[@]}}" > "$bins/coverage_table.tsv"
 
+        # CONCOCT stops with an error if fewer than two pieces have 1,000 bp or more, as in a small or poor assembly.
+        # That's a result: this assembly then has no bins of CONCOCT. Other errors still stop the rule.
         echo "Clustering"
+        status=0
         concoct --composition_file "$bins/contigs_10K.fa" --coverage_file "$bins/coverage_table.tsv" \
-            -b "$bins/" --threads {threads}
+            -b "$bins/" --threads {threads} || status=$?
+        if [ "$status" -ne 0 ]; then
+            cat "$bins/log.txt" 2> /dev/null || true
+            if grep -q "Not enough contigs pass the threshold filter" "$bins/log.txt" 2> /dev/null; then
+                echo "WARNING: too few contigs of this assembly are long enough for CONCOCT, so it has no bins of CONCOCT"
+                find "$bins" -mindepth 1 -delete
+                exit 0
+            fi
+            echo "CONCOCT failed (exit code $status). Its log is above."
+            exit 1
+        fi
 
         echo "Back from pieces to whole contigs"
         merge_cutup_clustering.py "$bins/clustering_gt1000.csv" > "$bins/clustering_merged.csv"

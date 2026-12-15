@@ -202,6 +202,12 @@ rule assemble__magscot__run:
         exec > {log} 2>&1
         debug "assembly_id={wildcards.assembly_id} settings={params.settings}"
 
+        if [ ! -s {input.contigs_to_bin} ]; then
+            echo "WARNING: no binner found a bin in this assembly, so MAGScoT has nothing to refine"
+            touch {output}
+            exit 0
+        fi
+
         Rscript --vanilla {params.script_folder}/MAGScoT/MAGScoT.R -i {input.contigs_to_bin} \
             --hmm {input.markers} -o {params.prefix} -t {params.settings[threshold]} \
             {params.settings[extra]} \

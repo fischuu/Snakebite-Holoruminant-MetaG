@@ -60,6 +60,14 @@ rule assemble__drep__run:
         exec > "$try_log" 2>&1
         debug "threads={threads} settings={params.settings}"
 
+        # Assemblies without bins are fine, but without any bin there is nothing to dereplicate
+        if [ -z "$(find {input} -name '*.fa' -print -quit)" ]; then
+            echo "No assembly has a bin after MAGScoT, so there is no MAG catalogue, and quantify and mag_annotate can't"
+            echo "run. The logs of the binners and of MAGScoT in results/assemble say why. read_annotate, contig_annotate"
+            echo "and eukaryote don't need MAGs, so you can still run them on their own."
+            exit 1
+        fi
+
         # dRep will not start over in a folder holding the results of a failed attempt
         rm -rf {DREP}/{{data,data_tables,dereplicated_genomes,figures,log}}
 
