@@ -68,6 +68,19 @@ mv "$try_log" {log}
 The third form keeps the log of each failed attempt under its own name, such as `drep.log.try1`, and only a successful attempt
 becomes the plain `drep.log`. @sec-cluster explains attempts.
 
+On its own, this form has a catch. After a failure, Snakemake leaves an empty file `{log}`, so there's an empty `drep.log`
+next to `drep.log.try1`, and the job's own log (SLURM's) shows nothing, as the rule sent all of its output to the
+`.try` file. So the pipeline's `shell.prefix` (@sec-pipeline-patterns) sets a trap for the end of each rule: if the rule fails
+and `try_log` names a `.try` file, the trap copies it to `{log}`, adds a last line like this one, and also writes the end of the
+log to the job's own output. If a later attempt fails too, its log replaces the earlier one in `{log}`:
+
+```text
+FAILED with exit code 1 at 2026-12-15 10:39:10, on 28f2fe58ece3. This log is also in results/eukaryote/4cac/broken.extract_graph.log.try2.
+```
+
+A successful attempt still renames its `.try` file to `{log}`. A rule that sets an `EXIT` trap of its own replaces this one, as
+bash keeps only one; the DIAMOND rule of `contig_annotate` does the same copy itself.
+
 ## `benchmark:` measures what a job used
 
 The `benchmark:` directive names a file where Snakemake stores what the job used. It repeats the measurement every few seconds

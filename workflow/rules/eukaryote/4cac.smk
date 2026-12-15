@@ -33,26 +33,52 @@ rule eukaryote__4cac__extract_graph:
         try_log={log}.try{resources.attempt}
         exec > "$try_log" 2>&1
         debug "assembly_id={wildcards.assembly_id} tarball={input.tarball} tmp_dir={params.tmp_dir}"
+        echo "$(date '+%F %T') Assembly {wildcards.assembly_id}: extracting contigs, contig paths and assembly graph"
+        echo "from {input.tarball} ($(du -h {input.tarball} | cut -f1)), on ${{HOSTNAME:-?}}"
         rm --recursive --force {params.tmp_dir}
         mkdir --parents {params.tmp_dir}
 
         # The tarball stores the metaSPAdes folder under the path it was created from
-        # (results/assemble/metaspades/<assembly_id>/), hence the leading wildcard.
+        # (results/assemble/metaspades/<assembly_id>/), hence the leading wildcard. The slash before the assembly_id
+        # matters: the folder of metaSPAdes' last k-mer size, such as K55/, has its own
+        # assembly_graph_with_scaffolds.gfa, and without the slash, an assembly named 55 or 5 would get that one too.
+        status=0
         tar \
             --extract \
+            --verbose \
             --file {input.tarball} \
             --use-compress-program=pigz \
             --directory {params.tmp_dir} \
             --wildcards \
-            '*{wildcards.assembly_id}/contigs.fasta' \
-            '*{wildcards.assembly_id}/contigs.paths' \
-            '*{wildcards.assembly_id}/assembly_graph_with_scaffolds.gfa'
+            '*/{wildcards.assembly_id}/contigs.fasta' \
+            '*/{wildcards.assembly_id}/contigs.paths' \
+            '*/{wildcards.assembly_id}/assembly_graph_with_scaffolds.gfa' || status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "ERROR: tar failed (exit code $status), see its messages above. 'Not found in archive' means that the"
+            echo "archive lacks this file of metaSPAdes, and 'unexpected end of file' that the archive is incomplete."
+            echo "This lists what the archive has: tar -tzf {input.tarball}"
+            exit 1
+        fi
+        echo "$(date '+%F %T') Extracted"
 
-        mv "$(find {params.tmp_dir} -type f -name contigs.fasta)" {output.contigs}
-        mv "$(find {params.tmp_dir} -type f -name contigs.paths)" {output.paths}
-        mv "$(find {params.tmp_dir} -type f -name assembly_graph_with_scaffolds.gfa)" {output.graph}
+        # take <name> <output>: move the one extracted file of this name to the output
+        take() {{
+            local n
+            n=$(find {params.tmp_dir} -type f -name "$1" | wc -l)
+            if [ "$n" -ne 1 ]; then
+                echo "ERROR: the archive should have one $1 of assembly {wildcards.assembly_id}, but $n were extracted:"
+                find {params.tmp_dir} -type f -name "$1"
+                exit 1
+            fi
+            mv "$(find {params.tmp_dir} -type f -name "$1")" "$2"
+        }}
+        take contigs.fasta {output.contigs}
+        take contigs.paths {output.paths}
+        take assembly_graph_with_scaffolds.gfa {output.graph}
         rm --recursive --force {params.tmp_dir}
 
+        echo "$(date '+%F %T') Done: $(grep -c '^>' {output.contigs} || true) contigs," \
+            "$(grep -c '^S' {output.graph} || true) segments in the assembly graph"
         mv "$try_log" {log}
         """
 

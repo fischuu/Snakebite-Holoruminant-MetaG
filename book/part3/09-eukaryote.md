@@ -47,6 +47,20 @@ This writes one table per assembly, and a short count of the classes as `log_{as
 
 The module `assemble` packed the working folder of metaSPAdes into an archive. This rule gets three files out of it. It extracts the contigs under the names of the scaffolds, as 4CAC expects these names. In this way, 4CAC classifies exactly the contigs that the rest of the pipeline uses, and the files are temporary.
 
+The log names each step with its time, the files that `tar` extracted, and finally the number of contigs and of segments in the graph:
+
+```text
+2026-12-15 10:38:46 Assembly ERR2019410: extracting contigs, contig paths and assembly graph
+from results/assemble/metaspades/ERR2019410.tar.gz (71M), on 1d76ffa23650
+results/assemble/metaspades/ERR2019410/contigs.paths
+results/assemble/metaspades/ERR2019410/contigs.fasta
+results/assemble/metaspades/ERR2019410/assembly_graph_with_scaffolds.gfa
+2026-12-15 10:38:47 Extracted
+2026-12-15 10:38:47 Done: 24362 contigs, 26813 segments in the assembly graph
+```
+
+If `tar` fails, the log says what its usual messages mean: "Not found in archive" means that metaSPAdes' folder lacks the file, and "unexpected end of file" that the archive is incomplete. The rule also checks that it got exactly one file of each name. The patterns start with `*/` and the name of the assembly, because the folder of metaSPAdes' last k-mer size, such as `K55/`, has its own `assembly_graph_with_scaffolds.gfa`. Before version 0.6.8, the pattern had no slash, so an assembly named `55` or `5` got both graphs, and the rule stopped with "mv: cannot stat".
+
 ### `eukaryote__4cac__run`
 
 ```bash

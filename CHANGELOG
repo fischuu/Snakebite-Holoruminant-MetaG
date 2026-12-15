@@ -3,6 +3,18 @@
 
 Version 0.6.*:
 -----------
+8: A failed attempt no longer leaves an empty log. Rules that write a log per attempt
+   (try_log={log}.try{resources.attempt}) only renamed it to {log} when they succeeded, so after a failure, {log} was
+   empty (Snakemake leaves it), the message was only in {log}.try1, and SLURM's log showed nothing. A trap in
+   shell.prefix now copies the log of a failed attempt to {log}, with a last line "FAILED with exit code ...", and
+   writes its end into the job's own output, so SLURM's log shows it too. This covers the rules of fastp, Bowtie2,
+   MEGAHIT, metaSPAdes, dRep, GTDB-Tk, Tiara, 4CAC and REMAG; MAGScoT keeps its own trap, and DIAMOND already did
+   this. eukaryote__4cac__extract_graph also logs each step with its time, the extracted files, and the numbers of
+   contigs and graph segments, and says what tar's errors mean. It also failed for an assembly named like the end of
+   metaSPAdes' folder of the last k-mer size (55 or 5 with the default k-mer sizes), as that folder has its own
+   assembly graph: the pattern now starts with */<assembly_id>/. Tested with Snakemake on a real archive of
+   metaSPAdes, an assembly named 55 and an archive without contigs.paths. A change of shell.prefix alone doesn't make
+   Snakemake run finished jobs again (tested); for the changed extract_graph, --rerun-triggers mtime prevents that.
 7: MaxBin2 jobs no longer get in each other's way. MaxBin2 checks its helper programs through a file tmp_<current
    second> in the folder it runs in, which was the project folder for all jobs. Two MaxBin2 jobs that started in the
    same second used the same file, and one of them stopped with "Cannot run Bowtie2. Please indicate the file

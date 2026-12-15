@@ -215,12 +215,28 @@ ESCALATION_CONFIG = {k: [x.strip() for x in v.split(",")] for k, v in raw.items(
 # except its last one.
 # A container may not see the folder that $TMPDIR names, as /tmp is bound to the project's tmp folder there. So it's made
 # here, as rules and tools expect that it exists.
+# Rules that write a log per attempt (try_log={log}.try{resources.attempt}) only rename it to {log} when they succeed.
+# When such a rule fails, the trap copies the attempt's log to {log}, with a last line that says what happened, and
+# shows its end in the job's own output (SLURM's log), which the rule's redirection doesn't reach any more. Otherwise
+# {log} stays empty and SLURM's log shows nothing. A rule that sets an EXIT trap of its own replaces this one.
 shell.prefix(
     'set -euo pipefail; '
     'if [ -n "${{TMPDIR:-}}" ]; then mkdir -p "$TMPDIR" 2> /dev/null || true; fi; '
     'debug() {{ '
     'if [ "${{PIPELINE_DEBUG:-0}}" = "1" ]; then echo "[DEBUG] $*" >&2; fi; '
     '}}; '
+    'exec 9>&2; '
+    'report_failed_attempt() {{ '
+    'local status=$? final; '
+    'case "${{try_log:-}}" in *.try[0-9]*) ;; *) return 0 ;; esac; '
+    'if [ "$status" -eq 0 ] || [ ! -f "$try_log" ]; then return 0; fi; '
+    'final="${{try_log%.try*}}"; '
+    '{{ cat "$try_log"; echo "FAILED with exit code $status at $(date "+%F %T"), on ${{HOSTNAME:-?}}."'
+    ' "This log is also in $try_log."; }} > "$final" 2> /dev/null || true; '
+    '{{ echo "The rule failed (exit code $status). The end of its log $final:"; tail -n 30 "$final"; }}'
+    ' >&9 2> /dev/null || true; '
+    '}}; '
+    'trap report_failed_attempt EXIT; '
 )
 
 # Import subworkflows
