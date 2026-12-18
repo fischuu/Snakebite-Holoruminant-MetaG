@@ -231,7 +231,7 @@ Two sets of marker gene profiles for scoring bins, see @sec-tool-magscot.
 
 ### `databases`
 
-One path per tool. Four tools take a list, and they then run once per entry. Each name you give becomes a folder name in `results/`:
+One path per tool. Four keys take a list, and their tool then runs once per entry. Each name you give becomes a folder name in `results/`:
 
 | Key | Entries |
 |-----|---------|
@@ -239,7 +239,9 @@ One path per tool. Four tools take a list, and they then run once per entry. Eac
 | `diamond` | Protein databases for the reads, by default `cazy` |
 | `diamond_contig_protein` | Protein databases for the contigs, by default `hyddb` |
 | `hmmer` | Profile files for the contigs, by default the three hydrogenase classes `fe`, `fefe` and `nife` |
-| `phylophlan` | `amphora2` and `phylophlan` |
+
+`phylophlan` is also a list, but with fixed names. `mag_annotate__phylophlan` uses only `sgb`, the path of the SGB database, by default
+`resources/databases/phylophlan/SGB.Jun23`. No rule uses `amphora2` and `phylophlan`.
 
 ## `config/params.yaml`
 

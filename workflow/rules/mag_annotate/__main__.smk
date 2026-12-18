@@ -1,3 +1,4 @@
+include: "__functions__.smk"
 include: "bakta.smk"
 include: "camper.smk"
 include: "quast.smk"

@@ -1429,6 +1429,8 @@ Run phylophlan for the dereplicated genomes
 - log: `PHYLOPHLAN / "phylophlan_sgb.log"`
 - benchmark: `PHYLOPHLAN / "benchmark/phylophlan_sgb.tsv"`
 - params: `result=PHYLOPHLAN / "SGB" / "SGB"`
+- params: `database=phylophlan_sgb_database("name")`
+- params: `database_folder=phylophlan_sgb_database("folder")`
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: medium_nvme
 
