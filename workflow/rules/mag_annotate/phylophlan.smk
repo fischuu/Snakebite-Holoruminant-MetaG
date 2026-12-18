@@ -23,20 +23,18 @@ rule mag_annotate__phylophlan:
         docker["mag_annotate"]
     params:
         result=PHYLOPHLAN / "SGB" / "SGB",
+        database=phylophlan_sgb_database("name"),
+        database_folder=phylophlan_sgb_database("folder"),
     shell:
-        # NOTE: the SGB release name and database folder are hardcoded rather
-        # than read from config/features.yaml's "phylophlan" entries, which
-        # only cover the (unused by this rule) amphora2/phylophlan databases.
-        # If the SGB database location ever changes, update it here.
         """
             echo Running Phylophlan on $(hostname) 2>> {log} 1>&2
-            debug "input={input} threads={threads} result={params.result}" 2>> {log}
+            debug "input={input} threads={threads} result={params.result} database={params.database_folder}/{params.database}" 2>> {log}
 
             mkdir -p {output.folder}
 
             phylophlan_assign_sgbs -i {input} \
-                                   -d SGB.Jun23 \
-                                   --database_folder resources/databases/phylophlan/ \
+                                   -d {params.database} \
+                                   --database_folder {params.database_folder} \
                                    -e fa.gz \
                                    -o {params.result} \
                                    --nproc {threads} \

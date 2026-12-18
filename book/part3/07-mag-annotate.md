@@ -72,8 +72,8 @@ If a MAG can't be placed, GTDB-Tk reports it in the warnings. `mag_annotate__gtd
 
 ```bash
 phylophlan_assign_sgbs -i {input} \
-                       -d SGB.Jun23 \
-                       --database_folder resources/databases/phylophlan/ \
+                       -d {params.database} \
+                       --database_folder {params.database_folder} \
                        -e fa.gz \
                        -o {params.result} \
                        --nproc {threads} \
@@ -81,7 +81,9 @@ phylophlan_assign_sgbs -i {input} \
                        --overwrite
 ```
 
-This assigns each MAG to a species-level genome bin. Note what the comment in the rule says: the database name and folder are written into the rule, and don't come from `features.yaml`. The entries `amphora2` and `phylophlan` there aren't used by this rule. If you keep this database elsewhere, change the rule.
+This assigns each MAG to a species-level genome bin. The database comes from `features.yaml`, under `databases`, `phylophlan`, `sgb`. The last part of that path is the name (`-d`), and the rest is the folder. So `resources/databases/phylophlan/SGB.Jun23` gives the name `SGB.Jun23`. The entries `amphora2` and `phylophlan` aren't used by this rule.
+
+A project with an older `features.yaml` has no `sgb` entry. Then the rule looks for `SGB.Jun23` in the folder of the first entry of the list. With the default paths, that's the same place. If PhyloPhlAn doesn't find the database, it tries to download it into that folder, so check the path first.
 
 ## Function
 
@@ -185,4 +187,4 @@ This compares the proteins of all assemblies from Bakta. It needs at least two a
 - GTDB-Tk and PhyloPhlAn give the taxonomy, DRAM, CAMPER, Bakta and eggNOG-mapper the function.
 - Many rules work in a temporary folder, because the tools insist on creating their own.
 - Some rules run on the catalogue, and others per assembly.
-- `mag_annotate__proteinortho` needs at least two assemblies, and PhyloPhlAn's database path is written into its rule.
+- `mag_annotate__proteinortho` needs at least two assemblies.

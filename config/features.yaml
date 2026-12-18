@@ -39,7 +39,8 @@ databases:
   krona: resources/databases/krona
   metaphlan4: resources/databases/metaphlan4/
   phyloflash: resources/databases/phyloflash/138.2
-  phylophlan: # add entries as necessary, intended by two spaces
+  phylophlan:
+    sgb: resources/databases/phylophlan/SGB.Jun23  # The only one that a rule uses: folder and name of the SGB database
     amphora2: resources/databases/phylophlan/amphora2
     phylophlan: resources/databases/phylophlan/phylophlan
   singlem: resources/databases/singlem/S4.3.0.GTDB_r220.metapackage_20240523.smpkg.zb

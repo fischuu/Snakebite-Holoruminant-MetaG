@@ -3,6 +3,13 @@
 
 Version 0.6.*:
 -----------
+11: PhyloPhlAn takes its database from features.yaml. Before, mag_annotate__phylophlan always read
+    resources/databases/phylophlan/ in the project folder, whatever features.yaml said. The new entry databases:
+    phylophlan: sgb: is the path of the SGB database, folder and name in one (default:
+    resources/databases/phylophlan/SGB.Jun23). A features.yaml without it still works: SGB.Jun23 is then expected in
+    the folder of the first entry of the phylophlan list, which with the default paths is the same place as before.
+    Because the rule's command and parameters changed, Snakemake runs it again in existing projects, unless
+    --rerun-triggers mtime is given. Only dry-run, not run with the real database.
 10: New: resources/checksums/ checks the databases and reference files in resources/ against the official downloads.
     build_checksums.py reads every download of downloads.tsv (the addresses of docs/02-Installation.md) as a stream,
     without saving it, as kraken2's archive alone has 1 TB, continues after a dropped connection, and writes one list

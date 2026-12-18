@@ -232,13 +232,13 @@ The rule `mag_annotate__phylophlan` runs it on the dereplicated genomes:
 
 ```bash
 phylophlan_assign_sgbs -i {input} \
-                       -d SGB.Jun23 \
-                       --database_folder resources/databases/phylophlan/ \
+                       -d {params.database} \
+                       --database_folder {params.database_folder} \
                        -e fa.gz -o {params.result} \
                        --nproc {threads} --verbose --overwrite
 ```
 
-As the comment in the rule says, the database name and folder are written into the rule. The list under `phylophlan` in `features.yaml` has no effect on it, nor do `phylophlan-config` in `config.yaml` and `diversity` in `params.yaml`.
+Both come from the path `sgb` under `phylophlan` in `features.yaml`, by default `resources/databases/phylophlan/SGB.Jun23`. The other entries there have no effect on this rule, nor do `phylophlan-config` in `config.yaml` and `diversity` in `params.yaml`.
 
 ## On real data
 

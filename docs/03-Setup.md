@@ -94,10 +94,11 @@ Here, you can just use a own name, followed by colon and the path to it. Referen
 to be gzipped.
 
 In the `databases:` section the paths to the corresponding databases are used. The default paths meet
-the folder structure you will obtain, when you download the databases from our server. The main adjustments
-to do are a) the kraken path and b) phylophlan. Here, sub-databases can be given and the tools run one
-after another the searches against these databases. In case of kraken, we provide a small standard
-database as well as a rather large one called `refseq500`. Just comment out the ones you do not want to use.
+the folder structure you will obtain, when you download the databases from our server. The main adjustment
+to do is the kraken path. Here, sub-databases can be given and the tool runs one after another the searches
+against these databases. In case of kraken, we provide a small standard database as well as a rather large one
+called `refseq500`. Just comment out the ones you do not want to use. For PhyloPhlAn, `sgb` is the path of the
+database that the pipeline uses. The other entries of its list aren't used.
 
 
 ## config/profiles/
