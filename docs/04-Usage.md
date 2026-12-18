@@ -28,6 +28,28 @@ Every module has a report, a PDF in `Rreports/`. Running a module makes its repo
 `report_preprocess`, which starts the module first if it hasn't finished. See
 [Reports and other output](06-Details.md#reports-and-other-output).
 
+## Checking copied results
+
+Each finished job also computes the md5 of its results. At the end of a run, they are in one list per tool folder, next to
+the folder, such as `results/mag_annotate/gtdbtk.md5`. After copying or moving results together with these lists, check them:
+
+```
+python3 $PIPELINEFOLDER/workflow/scripts/result_checksums.py check <copied folder>
+
+# Or without the pipeline, in the folder of the lists
+md5sum -c --quiet *.md5
+```
+
+Results from before version 0.6.12 have no lists yet. This makes them, for the files as they are now:
+
+```
+sbatch --account=<your project> --partition=small --time=12:00:00 --cpus-per-task=16 --mem=8G \
+    --wrap "python3 $PIPELINEFOLDER/workflow/scripts/result_checksums.py make results Rreports --jobs 16"
+```
+
+Logs, benchmarks, temporary files and the links to the raw reads aren't in the lists. To switch this off, set
+`result_checksums: "False"` in `config/config.yaml`.
+
 Back to [Table of contents](#toc)
 
 <a name="reads"></a>

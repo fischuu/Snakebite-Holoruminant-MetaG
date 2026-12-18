@@ -89,6 +89,7 @@ metaspades_slots="$(read_yaml metaspades_slots "$configFile")"
 8. It defines the `debug` shell function for all rules with `shell.prefix`.
 9. It includes `folders.smk` and all modules.
 10. It defines `rule all`, and sets the retries of each rule from its escalation order.
+11. It adds the checksums of the results to each rule, see @sec-result-checksums.
 
 ## Resource sets and escalation
 

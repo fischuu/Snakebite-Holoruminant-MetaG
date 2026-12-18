@@ -3,6 +3,16 @@
 
 Version 0.6.*:
 -----------
+12: New: checksums of the results, to check later that a copy or a move of them is complete and correct. After each
+    successful job, the md5 of its output files is computed in the same SLURM job, and at the end of the run they go
+    into one list per tool folder, next to it, such as results/mag_annotate/gtdbtk.md5. The lists work with md5sum -c,
+    and workflow/scripts/result_checksums.py check compares a whole copy with them and reports missing, changed and
+    unreadable files. Logs, benchmarks, temporary files and the links to the raw reads aren't listed. No shell command
+    changed, so existing projects don't run anything again; result_checksums.py make adds the checksums of their
+    finished results. Computing stops 2 minutes before the end of a job's time, and a problem with the checksums never
+    fails a job. A file of 100 GB takes about 3 minutes. result_checksums: "False" in config.yaml switches this off.
+    Tested with tests/result_checksums/run_test.sh on the mini cluster with Snakemake 9.11.6 and 9.27.1, not yet on
+    Roihu.
 11: PhyloPhlAn takes its database from features.yaml. Before, mag_annotate__phylophlan always read
     resources/databases/phylophlan/ in the project folder, whatever features.yaml said. The new entry databases:
     phylophlan: sgb: is the path of the SGB database, folder and name in one (default:

@@ -1,0 +1,87 @@
+# Rules with every kind of output that the pipeline has, for the test of workflow/scripts/result_checksums.py. They are
+# connected to it as in the pipeline's own Snakefile.
+import sys
+
+sys.path.insert(0, config["scripts"])
+import result_checksums
+
+M = "results/module/"
+
+
+rule all:
+    input:
+        expand(M + "files/{i}.txt", i=range(40)),
+        M + "whole_folder",
+        M + "mixed/final.txt",
+        M + "mixed/flag",
+        M + "mixed/link.txt",
+        "results/reads/direct.txt",
+        "Rreports/module.pdf",
+
+
+rule files:
+    output:
+        M + "files/{i}.txt",
+    log:
+        M + "files/log/{i}.log",
+    benchmark:
+        M + "files/benchmark/{i}.tsv"
+    shell:
+        "echo content {wildcards.i} > {output}; echo done > {log}"
+
+
+rule whole_folder:
+    output:
+        directory(M + "whole_folder"),
+    params:
+        n=config.get("bins", 5),
+    shell:
+        "mkdir -p {output}/sub; for i in $(seq {params.n}); do echo $i > '{output}/sub/bin '$i.fa; done; echo x > {output}/tool.log"
+
+
+rule temporary:
+    output:
+        temp(M + "mixed/intermediate.txt"),
+    shell:
+        "echo temporary > {output}"
+
+
+rule mixed:
+    input:
+        M + "mixed/intermediate.txt",
+    output:
+        final=M + "mixed/final.txt",
+        flag=touch(M + "mixed/flag"),
+        link=M + "mixed/link.txt",
+    shell:
+        "cat {input} > {output.final}; ln -s /etc/hostname {output.link}"
+
+
+rule direct:
+    output:
+        "results/reads/direct.txt",
+        "Rreports/module.pdf",
+    shell:
+        "echo direct > {output[0]}; echo pdf > {output[1]}"
+
+
+rule fails:
+    output:
+        M + "files/never.txt",
+    shell:
+        "echo half > {output}; exit 3"
+
+
+if config.get("checksums", True):
+    for r in workflow.rules:
+        result_checksums.add_to_rule(r)
+
+
+onsuccess:
+    if workflow.is_main_process:
+        result_checksums.at_the_end()
+
+
+onerror:
+    if workflow.is_main_process:
+        result_checksums.at_the_end()

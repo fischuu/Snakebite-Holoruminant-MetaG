@@ -43,7 +43,7 @@ ln -s /scratch/project_2009831/RESOURCES/resources .
 The link must point to a place that the containers can see, which @sec-containers explains. If the target isn't bound into the container, the tools
 report that a database file doesn't exist, although you can see it from the login node. This is one of the most common first errors.
 
-### Checking the databases
+### Checking the databases {#sec-check-databases}
 
 A copy or move that stopped halfway leaves missing, empty or cut-off files, and the tools often only fail on them much later. So after copying,
 moving or unpacking, check the resources against the official downloads:
@@ -150,6 +150,11 @@ If you use `/dev/shm`, the database counts as memory of the job. On a shared nod
 about this. That is why the resource set `full_node` exists. Don't rely on `/dev/shm` being large unless you have a whole node for yourself.
 
 If a rule uses these settings, its chapter in this part says so.
+
+### Checksums of the results
+
+With `result_checksums: "True"`, each job computes the md5 of its results, and the lists are next to the tool folders, such as
+`results/mag_annotate/gtdbtk.md5`. @sec-result-checksums explains how to check a copy with them. A `config.yaml` without this line has them on.
 
 ### The assembler
 
