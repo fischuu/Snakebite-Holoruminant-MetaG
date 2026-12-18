@@ -158,6 +158,39 @@ use them for unpacking the files, as this will significantly increase the speed.
   tar -xvf 2025.11.25.reads.tar.gz
 ```
 
+## Checking the databases
+
+If a download or unpacking was interrupted, or you copied or moved the resources, check them against the official
+downloads. Run this where `resources/` is, such as in the project folder:
+
+```
+# Quick: every file is there, readable and of the right size. This takes minutes.
+python3 $PIPELINEFOLDER/resources/checksums/check_resources.py
+
+# Full: also the md5 of every file. This reads all 3 TB, so run it as a job.
+sbatch --account=<your project> --partition=small --time=12:00:00 --cpus-per-task=16 --mem=8G \
+    --output=check_resources_%j.log \
+    --wrap "python3 $PIPELINEFOLDER/resources/checksums/check_resources.py --full --jobs 16"
+```
+
+It lists each download as OK, BROKEN or NOT INSTALLED, writes the details to `resources_check/`, and prints commands
+that extract only the broken files again from the official archive, without saving the archive. To check only some
+downloads, give their names, such as `kraken2 gtdbtk`. Files that aren't part of any download, such as ones a tool
+added, are listed as extra, but aren't an error.
+
+The checksum lists in `resources/checksums/` come from `build_checksums.py`. It reads every download of
+`resources/checksums/downloads.tsv` from the same address as above, as a stream, so nothing is saved. They only need
+to be built again when a download changes; then also change `downloads.tsv` and the commands above:
+
+```
+cd $PIPELINEFOLDER
+sbatch --account=<your project> --partition=small --time=48:00:00 --cpus-per-task=12 --mem=16G \
+    --output=build_checksums_%j.log --wrap "python3 resources/checksums/build_checksums.py --jobs 4"
+```
+
+If the compute nodes can't reach a3s.fi, run it on the login node, in `screen` or `tmux`, with `--jobs 1`. A list
+that exists is skipped, so after an interruption, just start it again.
+
 If you have downloaded the resources already for another project, you can share
 the resources also to a new project, e.g. by creating a symbolic link
 

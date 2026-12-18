@@ -43,6 +43,31 @@ ln -s /scratch/project_2009831/RESOURCES/resources .
 The link must point to a place that the containers can see, which @sec-containers explains. If the target isn't bound into the container, the tools
 report that a database file doesn't exist, although you can see it from the login node. This is one of the most common first errors.
 
+### Checking the databases
+
+A copy or move that stopped halfway leaves missing, empty or cut-off files, and the tools often only fail on them much later. So after copying,
+moving or unpacking, check the resources against the official downloads:
+
+```bash
+python3 $PIPELINEFOLDER/resources/checksums/check_resources.py           # minutes: every file there, readable, of the right size
+python3 $PIPELINEFOLDER/resources/checksums/check_resources.py --full    # also the md5 of every file, which reads all 3 TB
+```
+
+It compares each file with the checksum lists in `resources/checksums/`, one per download. For each download, it says OK, BROKEN or NOT
+INSTALLED, writes the details to `resources_check/`, and prints commands that extract only the broken files from the official archive again.
+Files that no download has, such as ones a tool added, are listed as extra, without counting as an error.
+
+Why not pack the folders again and compare the checksum of the archive? Because that checksum would differ even for perfect files: tar stores
+the time, owner and permissions of each file and the order of the files, which a move changes, and gzip stores a time and depends on the
+program. A list per file also says which file is broken, so that only it has to be extracted again.
+
+`build_checksums.py` makes the lists. It reads each download of `resources/checksums/downloads.tsv` from the address that users download it
+from, as a stream, because kraken2's archive alone has 1 TB, and computes the md5 of the download and of every file in it. The number of files
+hardly matters: for an archive of 300,000 small files, building the list took 13 seconds, the quick check 14 and the full check 55, in a
+container on a laptop. With the
+real data, the 3 TB are what take time. `docs/02-Installation.md` has the job scripts for Roihu, and `tests/checksums/run_test.sh` tests both
+scripts, including the repair.
+
 ## The run script
 
 `run_Snakebite-Holoruminant-MetaG.sh` is copied to the project too. @sec-pipeline-patterns explains why it exists. These are the lines you edit:
@@ -292,4 +317,5 @@ expected three, look at `assembly_ids`.
 - All paths are relative to the project folder, and everything has to be visible inside the containers.
 - `config.yaml` describes the system, `features.yaml` the reference data, `params.yaml` the tool options, `escalation.yaml` the job sizes and `samples.tsv` your data.
 - The order of the host genomes matters.
+- After copying, moving or unpacking the databases, check them with `resources/checksums/check_resources.py`.
 - The resource sets are starting values. Change the partitions for your cluster, and calibrate the sizes after a first run.

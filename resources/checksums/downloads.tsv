@@ -1,0 +1,25 @@
+# The official downloads of the databases and reference files, as in docs/02-Installation.md: the address, and the
+# folder in resources/ where a user unpacks the archive, or puts the file. build_checksums.py makes a checksum list
+# for each (NAME.tsv.gz next to this file), and check_resources.py compares resources/ with these lists.
+# url	folder
+https://a3s.fi/Holoruminant-data/2025.04.04.bakta.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.camper.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.checkm2.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.11.25.diamond.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.dram.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.eggnog.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.gtdbtk.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.humann.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.11.26.hyddb.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.kraken2.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.krona.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.metaphlan4.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2026.02.18.ncyc.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.11.25.phyloflash.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.phylophlan.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.singlem.tar.gz	databases
+https://a3s.fi/Holoruminant-data/2025.04.04.sylph.tar.gz	databases
+https://a3s.fi/eggnog_devel/eggnog7_20251223_master_search_table.tsv.gz	databases/eggnog7
+https://a3s.fi/eggnog_devel/eggnog7_20251223_proteins.dmnd	databases/eggnog7
+https://a3s.fi/Holoruminant-data/2025.04.04.reference.tar.gz	.
+https://a3s.fi/Holoruminant-data/2025.04.04.MAGScoT.tar.gz	.

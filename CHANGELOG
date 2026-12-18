@@ -3,6 +3,17 @@
 
 Version 0.6.*:
 -----------
+10: New: resources/checksums/ checks the databases and reference files in resources/ against the official downloads.
+    build_checksums.py reads every download of downloads.tsv (the addresses of docs/02-Installation.md) as a stream,
+    without saving it, as kraken2's archive alone has 1 TB, continues after a dropped connection, and writes one list
+    per download with the md5 of the download and the type, size and md5 of every file in it. check_resources.py
+    compares resources/ with these lists: quickly by existence, readability and size, or with --full also by md5. It
+    reports each download as OK, BROKEN or NOT INSTALLED, lists extra files without counting them as an error, and
+    prints commands that extract only the broken files from the official archive. Only Python's standard library (3.6
+    or newer) is needed, plus pigz or gzip. Packing the folders again and comparing the checksum of the archive
+    wouldn't work, as tar and gzip store times, owners and the order of the files. tests/checksums/run_test.sh tests
+    both scripts and the repair; 300,000 files took 13 s to list, 14 s to check quickly and 55 s fully. The lists
+    themselves still have to be built on Roihu.
 9: An assembly without eukaryotic contigs no longer stops REMAG's filter. If REMAG finds no eukaryotic contig, also
    when no contig has min_contig_length (it then classifies none), it writes its table but no filtered FASTA, logs "No
    eukaryotic sequences found, keeping all sequences" and exits with 0; Snakemake then stopped with a
