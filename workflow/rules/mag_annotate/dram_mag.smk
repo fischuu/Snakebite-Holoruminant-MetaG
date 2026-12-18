@@ -5,7 +5,11 @@ _DRAM_ASSEMBLY_TABLES = _DRAM_ASSEMBLY / "annotate"
 
 
 rule mag_annotate__dram_mag__annotate:
-    """Annotate the binned contigs of one assembly with DRAM"""
+    """Annotate the binned contigs of one assembly with DRAM
+
+    DRAM drops contigs under 2500 bp, and stops with an error if none is left, as for an assembly without bins. That's no
+    reason to stop the pipeline, so the rules then go on with empty tables.
+    """
     input:
         contigs=MAGSCOT / "{assembly_id}.fa.gz",
         reference_data=features["databases"]["dram"],
@@ -22,6 +26,7 @@ rule mag_annotate__dram_mag__annotate:
     params:
         dram_config=config["dram-config"],
         tables=lambda wildcards: DRAMMAG / wildcards.assembly_id / "annotate",
+        min_contig_size=2500,
     threads: esc("cpus", "mag_annotate__dram_mag__annotate")
     resources:
         runtime=esc("runtime", "mag_annotate__dram_mag__annotate"),
@@ -34,6 +39,16 @@ rule mag_annotate__dram_mag__annotate:
         """
         exec > {log} 2>&1
         rm -rf {params.tables}
+
+        n_contigs=$(zcat {input.contigs} | awk -v shortest={params.min_contig_size} \
+            '/^>/ {{ n += (size >= shortest); size = 0; next }} {{ size += length($0) }} END {{ print n + (size >= shortest) }}')
+        if [ "$n_contigs" -eq 0 ]; then
+            echo "WARNING: {input.contigs} has no contig of {params.min_contig_size} bp or more, so DRAM has nothing to annotate."
+            echo "If the file is empty, this assembly has no bins."
+            mkdir -p {params.tables}
+            touch {output}
+            exit 0
+        fi
 
         # DRAM spawns tRNAscan-SE internally, which does its own $TMPDIR
         # lookup for scratch files -- on this cluster the inherited value is
@@ -55,7 +70,7 @@ rule mag_annotate__dram_mag__annotate:
 
         debug "assembly_id={wildcards.assembly_id} dram_config={params.dram_config} reference_data={input.reference_data} threads={threads}"
         DRAM.py annotate -i {input.contigs} -o {params.tables} --threads {threads} \
-            --config_loc {params.dram_config}
+            --min_contig_size {params.min_contig_size} --config_loc {params.dram_config}
 
         # DRAM skips a table when it finds nothing of that kind (e.g. no tRNAs), but the
         # rules after this one read all three.
@@ -126,6 +141,12 @@ rule mag_annotate__dram_mag__distill:
 
         # DRAM wants to create its output folder itself
         rm -rf "$workdir"
+
+        if [ ! -s {input.annotations} ]; then
+            echo "WARNING: DRAM had no contigs to annotate in this assembly, so there is nothing to summarize"
+            touch {output}
+            exit 0
+        fi
 
         # DRAM writes no table when it finds no tRNAs or no rRNAs, and the annotate rule leaves an empty file then.
         # distill can't read an empty file, so it only gets the tables that have something in them. genome_stats.tsv

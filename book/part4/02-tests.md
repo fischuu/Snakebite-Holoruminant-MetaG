@@ -18,6 +18,10 @@
 
 `tests/nonpareil/run_test.sh` uses the real Nonpareil in its container and takes the commands from the rule. Its reads are made up, so it needs no data. It checks that a library with 10,000 reads gets 1000 query reads, that a library with fewer gets 10% of its reads, and that libraries with 999 reads and without any are skipped with a warning. An incomplete file must still stop the rule. It also checks the summary, with and without any curve. On the rule before version 0.6.5, 16 of its checks fail.
 
+## The test of assemblies without bins
+
+`tests/no_bins/run_test.sh` runs the rules of `mag_annotate` that work per assembly, on an assembly without bins, on one with only short contigs, and on two good ones. Bakta, DRAM and Proteinortho are stand-ins here: small scripts that stop with an error where the real tools do. So the test needs no database, but it can't show that a new version of a tool behaves the same. It also checks that a damaged file still stops the run. On the rules before version 0.6.13, 11 of its checks fail.
+
 ## The checksum tests
 
 `tests/checksums/run_test.sh` tests the check of the databases from @sec-check-databases. `tests/result_checksums/run_test.sh` tests the checksums of the results from @sec-result-checksums. It first runs rules with every kind of output: folders, temporary files, flag files and links. It damages a copy in several ways, and checks that each is found. Then it runs the pipeline itself on real SLURM, and checks that a project from before doesn't run anything again. Both need only Docker.

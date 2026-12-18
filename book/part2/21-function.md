@@ -149,7 +149,7 @@ Use it for single, reasonably complete genomes, when you want a standard annotat
 
 So it doesn't run per genome. The catalogue looks like one large genome to Bakta. Its results are still annotated by contig, so you can split them up by the contig names. `--skip-crispr --skip-plot` comes from `params.yaml`. Note that Bakta also has an option `--meta`, which lets the gene prediction expect a mixture. This pipeline doesn't use it by default, and you could add it to `additional_options`.
 
-The proteins from `mag_annotate__bakta_mags__run` are the input for Proteinortho.
+The proteins from `mag_annotate__bakta_mags__run` are the input for Proteinortho. Bakta can't run without contigs, so for an assembly without bins, the rule writes a table with only a header and an empty protein file.
 
 As in DRAM, the rule sets its own `TMPDIR`, because of tRNAscan-SE. The comment explains why.
 
@@ -287,13 +287,13 @@ Use it for comparing the gene content of several genomes, to find a core and an 
 The rule `mag_annotate__proteinortho` compares the proteins from Bakta's run on each assembly:
 
 ```bash
-proteinortho {input.faa} -cpus={threads} -project=proteinortho
+proteinortho $with_proteins -cpus={threads} -project=proteinortho
 mv proteinortho.* {params.outdir}
 ```
 
 Note what the sets are: **each set is one assembly, not one genome**. So the table shows what's shared between assemblies. To compare genomes, you'd have to split the proteins by genome first.
 
-The rule needs at least two assemblies, so with a single assembly, it fails.
+The rule leaves out assemblies without proteins, for example because they have no bins. It needs at least two others, and if there are fewer, it writes a table with only a header.
 
 ## On real data
 

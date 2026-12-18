@@ -112,6 +112,8 @@ Like several tools in this module, DRAM starts other programs that use `$TMPDIR`
 
 The same three steps, but on the binned contigs of each assembly and without the taxonomy: `mag_annotate__dram_mag__annotate`, `mag_annotate__fix_dram_mag_annotations_scaffold` and `mag_annotate__dram_mag__distill`. `mag_annotate__dram_mags` is the target. The results are in `results/mag_annotate/dram_mags/{assembly_id}/`.
 
+DRAM drops contigs under 2,500 bp, and it stops with an error if none is left. That happens for an assembly without bins, which has an empty file after MAGScoT (@sec-module-assemble). The rule counts the contigs first, and if there is nothing for DRAM, it writes a `WARNING` to `annotate_{assembly_id}.log` and leaves all tables of this assembly empty.
+
 Why both? The catalogue holds one genome per species over all samples. The per-assembly view keeps what each assembly found, also for genomes that were dropped by dRep.
 
 ### `mag_annotate__camper__annotate`
@@ -144,7 +146,9 @@ bakta --db {params.db} --force --verbose \
 |--------|---------|---------|
 | `mag_annotate: bakta: additional_options` | `--skip-crispr --skip-plot` | Skip the search for CRISPR arrays and the circular plot |
 
-`mag_annotate__bakta_mags__run` does the same for the binned contigs of each assembly. Its docstring calls these dereplicated MAGs, but its input is the output of MAGScoT, so they aren't dereplicated. `mag_annotate__bakta_mags` is the target.
+`mag_annotate__bakta_mags__run` does the same for the binned contigs of each assembly. They come straight from MAGScoT, so they aren't dereplicated. `mag_annotate__bakta_mags` is the target.
+
+Bakta stops with "input file contains no valid contigs" if an assembly has no bins. That's a result and not a problem, so the rule doesn't start Bakta then. It writes a `WARNING` to the log, a `.tsv` with only the header, and an empty `.faa`.
 
 ### `mag_annotate__eggnog`
 
@@ -165,11 +169,11 @@ The log of this rule is marked `protected()` and lies inside the output folder. 
 ### `mag_annotate__proteinortho`
 
 ```bash
-proteinortho {input.faa} -cpus={threads} -project=proteinortho
+proteinortho $with_proteins -cpus={threads} -project=proteinortho
 mv proteinortho.* {params.outdir}
 ```
 
-This compares the proteins of all assemblies from Bakta. It needs at least two assemblies, so with only one assembly this rule can't work, and you should run single tools instead of the whole module. Note that it writes to the current folder, which is why the results are moved.
+This compares the proteins of all assemblies from Bakta. Assemblies without proteins, such as those without bins, are left out, and the log names them. Proteinortho needs at least two to compare. If there are fewer, the rule writes a table with only a header, and a `WARNING` in the log. Note that it writes to the current folder, which is why the results are moved.
 
 ## What to look at after a run
 
@@ -187,4 +191,5 @@ This compares the proteins of all assemblies from Bakta. It needs at least two a
 - GTDB-Tk and PhyloPhlAn give the taxonomy, DRAM, CAMPER, Bakta and eggNOG-mapper the function.
 - Many rules work in a temporary folder, because the tools insist on creating their own.
 - Some rules run on the catalogue, and others per assembly.
-- `mag_annotate__proteinortho` needs at least two assemblies.
+- An assembly without bins gets empty results from Bakta and DRAM, and `mag_annotate__proteinortho` leaves it out.
+- `mag_annotate__proteinortho` needs at least two assemblies with proteins to find anything.

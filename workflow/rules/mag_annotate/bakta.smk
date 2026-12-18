@@ -57,7 +57,11 @@ rule mag_annotate__bakta:
 
 
 rule mag_annotate__bakta_mags__run:
-    """Run Bakta over the dereplicated mags"""
+    """Run Bakta over the binned contigs of one assembly
+
+    An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason
+    to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file.
+    """
     input:
         contigs=MAGSCOT / "{assembly_id}.fa.gz",
     output:
@@ -83,6 +87,14 @@ rule mag_annotate__bakta_mags__run:
         attempt=esc("attempt", "mag_annotate__bakta_mags__run"),
     shell:
         """
+        n_contigs=$(zcat {input.contigs} | awk '/^>/ {{ n++ }} END {{ print n + 0 }}')
+        if [ "$n_contigs" -eq 0 ]; then
+            echo "WARNING: this assembly has no bins, so {input.contigs} is empty and Bakta has nothing to annotate" > {log}
+            printf '#Sequence Id\tType\tStart\tStop\tStrand\tLocus Tag\tGene\tProduct\tDbXrefs\n' > {output.tsv}
+            : > {output.faa}
+            exit 0
+        fi
+
         # See mag_annotate__bakta above: tRNAscan-SE (spawned by bakta as a
         # subprocess) does its own $TMPDIR lookup, which on this cluster
         # inherits a SLURM per-job path invisible inside the container's

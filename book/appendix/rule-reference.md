@@ -1196,7 +1196,7 @@ Run Bakta over the dereplicated mags
 
 **`mag_annotate__bakta_mags__run`**
 
-Run Bakta over the dereplicated mags
+Run Bakta over the binned contigs of one assembly An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file.
 
 - input: `contigs=MAGSCOT / "{assembly_id}.fa.gz"`
 - output: `tsv=BAKTAMAG / "bakta_{assembly_id}.tsv"`
@@ -1325,7 +1325,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`mag_annotate__dram_mag__annotate`**
 
-Annotate the binned contigs of one assembly with DRAM
+Annotate the binned contigs of one assembly with DRAM DRAM drops contigs under 2500 bp, and stops with an error if none is left, as for an assembly without bins. That's no reason to stop the pipeline, so the rules then go on with empty tables.
 
 - input: `contigs=MAGSCOT / "{assembly_id}.fa.gz"`
 - input: `reference_data=features["databases"]["dram"]`
@@ -1336,6 +1336,7 @@ Annotate the binned contigs of one assembly with DRAM
 - benchmark: `_DRAM_ASSEMBLY / "benchmark_annotate.tsv"`
 - params: `dram_config=config["dram-config"]`
 - params: `tables=lambda wildcards: DRAMMAG / wildcards.assembly_id / "annotate"`
+- params: `min_contig_size=2500`
 - container: `dram` (see `config/.docker.yml`)
 - escalation: large_nvme
 
@@ -1438,7 +1439,7 @@ Run phylophlan for the dereplicated genomes
 
 **`mag_annotate__proteinortho`**
 
-Run Proteinortho over all bakta output FAA files together
+Run Proteinortho over the proteins that Bakta found in each assembly Assemblies without proteins, such as those without bins, are left out. With fewer than two others there is nothing to compare, and the table then has only a header.
 
 - input: `faa=expand(BAKTAMAG / "bakta_{assembly_id}.faa", assembly_id=ASSEMBLIES)`
 - output: `tsv=PROTEINORTHO / "proteinortho.proteinortho.tsv"`

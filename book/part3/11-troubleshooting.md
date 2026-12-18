@@ -126,7 +126,17 @@ A failure in the annotation step can surface later. If `DRAM.py distill` complai
 
 ### `mag_annotate__proteinortho`
 
-It needs at least two assemblies. Run the other tools one by one for a project with a single assembly.
+Proteinortho compares assemblies, so it needs at least two with proteins in their MAGs. With fewer, its table has only a header, and the log says so. Before version 0.6.13, the rule failed in that case.
+
+### Bakta: "no valid contigs"
+
+Before version 0.6.13, `mag_annotate__bakta_mags__run` failed for an assembly without bins, and so did DRAM per assembly. Update the pipeline: both now leave empty results for such an assembly, and a `WARNING` in the log. To see which assemblies have no bins, search for the warning:
+
+```bash
+grep -l "WARNING: this assembly has no bins" results/mag_annotate/bakta_mags/*.log
+```
+
+If it's an assembly that should have bins, then go on with "MAGScoT or dRep: no bins" above.
 
 ### `read_annotate__diamond__summarise`
 

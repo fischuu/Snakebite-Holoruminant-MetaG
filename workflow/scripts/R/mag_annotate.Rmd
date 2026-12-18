@@ -242,7 +242,9 @@ section("Other annotations", {
     names(table)[1] <- "species"
     per_size <- count(table, species)
     para("**Proteinortho** found ", fmt_int(nrow(table)), " groups of orthologous proteins. Each input is the set of MAGs of one assembly, so assemblies that share reads aren't independent.")
-    show_figure(
+    if (nrow(table) == 0) {
+      para("Proteinortho compares assemblies, so it needs at least two that have proteins in their MAGs. The log `results/mag_annotate/proteinortho/proteinortho.log` says if there were fewer.")
+    } else show_figure(
       ggplot(per_size, aes(species, n)) +
         geom_col(fill = PALETTE[[1]]) +
         labs(x = "Genomes in the group", y = "Groups of orthologs") +
