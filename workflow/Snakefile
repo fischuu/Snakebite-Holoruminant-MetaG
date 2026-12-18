@@ -5,6 +5,7 @@
 import pandas as pd
 import yaml
 import os
+import sys
 
 # Debug verbosity, controlled by the run script via `export PIPELINE_DEBUG=1`
 # (defaults to off). Gates both the Snakefile-parse-time debug() calls below
@@ -289,3 +290,32 @@ for r in workflow.rules:
     retries = 0 if workflow.remote_exec else len(get_escalation_order(r.name)) - 1
     r.restart_times = retries
     debug(f"Rule '{r.name}': retries set to {retries}")
+
+
+# ------------------------------------------------------------------------------
+# Checksums of the results
+# ------------------------------------------------------------------------------
+# After each successful job, the md5 of its results is computed in the same SLURM job, outside of the
+# container. At the end of the run, they go into one list per tool folder: results/<module>/<tool>.md5.
+# This is added to the rules here and not in their shell commands, because a changed command would make
+# Snakemake run everything again in existing projects. See workflow/scripts/result_checksums.py.
+
+# A project set up with an earlier version has no such line in its config.yaml
+RESULT_CHECKSUMS = str(config.get("result_checksums", True)).lower() != "false"
+
+if RESULT_CHECKSUMS:
+    sys.path.insert(0, os.path.join(workflow.basedir, "scripts"))
+    import result_checksums
+
+    if not any([result_checksums.add_to_rule(r) for r in workflow.rules]):
+        print("[WARN] This version of Snakemake can't compute checksums of the results")
+
+
+onsuccess:
+    if RESULT_CHECKSUMS and workflow.is_main_process:
+        result_checksums.at_the_end()
+
+
+onerror:
+    if RESULT_CHECKSUMS and workflow.is_main_process:
+        result_checksums.at_the_end()

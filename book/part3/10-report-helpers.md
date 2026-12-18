@@ -100,6 +100,41 @@ Having these in one place avoids writing the same rule many times. There's one t
 
 The helper functions of Part I, `get_resources`, `esc`, `esc_val` and `get_escalation_order`, are in the same folder. @sec-pipeline-patterns explains them.
 
+## Checksums of the results {#sec-result-checksums}
+
+Results get copied and moved: to a project folder that isn't cleaned, to a colleague, to an archive. A transfer that stopped halfway leaves missing or cut-off files, and nothing tells you. So the pipeline writes the md5 of its results while they are known to be correct.
+
+This isn't a rule. When a job has finished, the same SLURM job computes the md5 of its output files, outside of the container. At the end of the run, also of a failed one, they go into one list per tool folder, next to that folder: `results/mag_annotate/gtdbtk/` has the list `results/mag_annotate/gtdbtk.md5`, and `Rreports/` has `Rreports.md5`. Copy the list together with its folder, or copy the whole module.
+
+To check a copy, name its folders. This needs only Python, so you can take the script along to another computer:
+
+```bash
+python3 $PIPELINEFOLDER/workflow/scripts/result_checksums.py check /archive/my_project/mag_annotate
+```
+
+It says for each folder whether it's correct, and lists missing, changed and unreadable files. Without a folder, it checks `results/` and `Rreports/` in the current project. The lists have the format of `md5sum`, so this works as well, without the pipeline:
+
+```bash
+cd /archive/my_project/mag_annotate && md5sum -c --quiet *.md5
+```
+
+**Results of older runs** have no checksums yet, and the pipeline doesn't run anything again to get them. Add them by hand, as a job, since this reads all the files. This also adds files that a tool left in its folder but that no rule names as output. It takes the files as they are now, so do it before a transfer, not after:
+
+```bash
+sbatch --account=<project> --partition=small --time=12:00:00 --cpus-per-task=16 --mem=8G \
+    --wrap "python3 $PIPELINEFOLDER/workflow/scripts/result_checksums.py make results Rreports --jobs 16"
+```
+
+What to know about it:
+
+- **Not listed:** logs and benchmarks, since a repeated run changes them, temporary files, and links. `results/reads/` has links to your raw reads, so check those with the list of your sequencing provider.
+- **Time:** a thread reads about 500 MB per second, so a file of 100 GB takes about 3 minutes. A job computes several files at the same time if it has several threads. If less than 2 minutes of the job's time are left, it stops computing, so the checksums can't cost you a result. A warning at the end of the run then names the rule, and `make` adds what's missing.
+- **A failed or changed result:** when a job runs again, its entries are replaced. When it fails, Snakemake deletes its results, and `check` reports them as missing.
+- **A run that was killed:** its finished jobs have their checksums in `results/.checksums/`. The next run puts them into the lists, or you do with `result_checksums.py collect`.
+- **Switching it off:** set `result_checksums: "False"` in `config/config.yaml`.
+
+The last loop of `workflow/Snakefile` adds this to all rules, so a new rule needs nothing for it. It's on purpose not in the shell commands. Snakemake compares these with the ones of the last run, so with a changed command, every existing project would run everything again.
+
 ## The rule `test_error`
 
 `workflow/rules/devel/throw_error.smk` has one rule, `test_error`, for testing the resource escalation by hand. It waits for a while and fails on the first attempt. You don't need it for an analysis, and no target asks for it. `tests/escalation/` has replaced it for regular checks.

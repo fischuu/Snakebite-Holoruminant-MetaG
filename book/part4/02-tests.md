@@ -18,6 +18,10 @@
 
 `tests/nonpareil/run_test.sh` uses the real Nonpareil in its container and takes the commands from the rule. Its reads are made up, so it needs no data. It checks that a library with 10,000 reads gets 1000 query reads, that a library with fewer gets 10% of its reads, and that libraries with 999 reads and without any are skipped with a warning. An incomplete file must still stop the rule. It also checks the summary, with and without any curve. On the rule before version 0.6.5, 16 of its checks fail.
 
+## The checksum tests
+
+`tests/checksums/run_test.sh` tests the check of the databases from @sec-check-databases. `tests/result_checksums/run_test.sh` tests the checksums of the results from @sec-result-checksums. It first runs rules with every kind of output: folders, temporary files, flag files and links. It damages a copy in several ways, and checks that each is found. Then it runs the pipeline itself on real SLURM, and checks that a project from before doesn't run anything again. Both need only Docker.
+
 ## The real results
 
 `tests/real_tools/` stores the numbers from the run in @sec-tutorial as a test. It has two parts.

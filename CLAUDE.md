@@ -189,6 +189,14 @@ Non-obvious parts:
 - Containers: Tiara and REMAG are pinned biocontainers; 4CAC has no package, `docker["4cac"]` is a
   third-party image with the repo at `/pkg/4CAC` (`params["eukaryote"]["4cac"]["install_dir"]`).
 
+### Checksums of the results
+
+`workflow/scripts/result_checksums.py` writes `results/<module>/<tool>.md5` (md5sum's format) next to each tool folder. The
+last part of `workflow/Snakefile` wraps every rule's `run_func`, so the md5 of a job's outputs is computed in its SLURM job,
+outside the container, and `onsuccess`/`onerror` merge the per-job files in `results/.checksums/` on the main process. Don't
+move this into the shell commands or params: those are rerun triggers, so every existing project would run everything again.
+`run_func` is a Snakemake internal, so after a Snakemake update run `tests/result_checksums/run_test.sh`.
+
 ### Version string
 
 The pipeline version shown in logs/reports is parsed out of the `CHANGELOG` file at Snakemake startup
