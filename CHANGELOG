@@ -3,6 +3,14 @@
 
 Version 0.6.*:
 -----------
+13: mag_annotate goes on when an assembly has no bins. Bakta stopped with "no valid contigs" on the empty file that
+    MAGScoT leaves for such an assembly, and this stopped the pipeline. mag_annotate__bakta_mags__run now writes a table
+    with only a header and an empty protein file, and a WARNING in its log. The same for DRAM per assembly, which stops
+    if no contig has 2500 bp or more: its tables are then empty. mag_annotate__proteinortho leaves out assemblies
+    without proteins, and with fewer than two others it writes a table with only a header, so it also no longer fails
+    in a project with a single assembly. Errors of the tools and damaged input files still stop the run. The commands
+    of these rules changed, so Snakemake runs them again in existing projects, unless --rerun-triggers mtime is given.
+    Tested with tests/no_bins/run_test.sh, which uses stand-ins for the three tools, not with the tools themselves.
 12: New: checksums of the results, to check later that a copy or a move of them is complete and correct. After each
     successful job, the md5 of its output files is computed in the same SLURM job, and at the end of the run they go
     into one list per tool folder, next to it, such as results/mag_annotate/gtdbtk.md5. The lists work with md5sum -c,

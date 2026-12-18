@@ -71,7 +71,8 @@ for the methods set in `params.yaml` (`quantify__coverm`), and adds samtools sta
 
 Annotates the MAG catalogue with QUAST, CheckM2, GTDB-Tk, DRAM, Bakta, CAMPER, eggNOG-mapper, PhyloPhlAn and
 Proteinortho. DRAM and Bakta also run per assembly on the binned contigs (`mag_annotate__dram_mags`,
-`mag_annotate__bakta_mags`). The databases of GTDB-Tk, CheckM2 and DRAM have to be installed manually first.
+`mag_annotate__bakta_mags`), and an assembly without bins gets empty results there. The databases of GTDB-Tk, CheckM2
+and DRAM have to be installed manually first.
 
 The DRAM database needs quite some resources, so best build it in an sbatch script:
 

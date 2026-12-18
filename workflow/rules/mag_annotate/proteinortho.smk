@@ -1,5 +1,9 @@
 rule mag_annotate__proteinortho:
-    """Run Proteinortho over all bakta output FAA files together"""
+    """Run Proteinortho over the proteins that Bakta found in each assembly
+
+    Assemblies without proteins, such as those without bins, are left out. With fewer than two others there is nothing to
+    compare, and the table then has only a header.
+    """
     input:
         faa=expand(BAKTAMAG / "bakta_{assembly_id}.faa", assembly_id=ASSEMBLIES),
     output:
@@ -26,7 +30,23 @@ rule mag_annotate__proteinortho:
 
         mkdir -p {params.outdir}
 
-        proteinortho {input.faa} \
+        with_proteins=""
+        n=0
+        for faa in {input.faa}; do
+            if [ -s "$faa" ]; then
+                with_proteins="$with_proteins $faa"
+                n=$((n + 1))
+            else
+                echo "WARNING: $faa has no proteins, so it is left out" >> {log}
+            fi
+        done
+        if [ "$n" -lt 2 ]; then
+            echo "WARNING: $n assemblies have proteins, and Proteinortho needs at least 2 to compare" >> {log}
+            printf '# Species\tGenes\tAlg.-Conn.\n' > {output.tsv}
+            exit 0
+        fi
+
+        proteinortho $with_proteins \
             -cpus={threads} \
             -project=proteinortho \
             2>> {log} 1>&2
