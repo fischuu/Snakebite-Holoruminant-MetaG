@@ -1,0 +1,139 @@
+# What this pipeline is, for people who have to choose one. The website http://snakep.it reads this file, and other tools can.
+#
+# Everything in here is public, also while the repository is private: no names of colleagues, projects or accounts.
+# Text is plain, with `code`, **bold** and [links](https://...) if needed. Paths start in the project folder.
+#
+# Not in here, as it is read from the pipeline itself: the version (CHANGELOG), the order of the modules (Snakefile), the tools with
+# their versions and references (workflow/scripts/R/report_tools.tsv and tool_versions.tsv), and the columns of the sample sheet.
+---
+format: 1
+name: MetaG
+question: Who lives in this sample, and what can they do?
+summary: Shotgun metagenomes from the reads to annotated genomes of single species, with read-based profiles, assembly, binning, annotation and quantification.
+
+data: [shotgun metagenome]  # What goes in. One or more of: shotgun metagenome, metatranscriptome, amplicon, whole genome, GBS, RNA-seq, small RNA, long reads
+topics: [community, function, genomes]  # What comes out. One or more of: data quality, identity, community, function, genomes, variants, expression
+after: []  # Pipelines whose finished project this one needs, by the name of their repository
+
+about:
+  - MetaG looks at a metagenome in three ways, and you can stop after any of them. It is also the reference for the format of all Snakebite pipelines.
+  - Host reads are removed first, one host genome after the other, so you can see how much each of them took.
+highlights:
+  From the reads: which organisms and functions are in the sample, with ten tools that can run one by one.
+  From the contigs: assembly with metaSPAdes or MEGAHIT, for one sample or several together, then genes and their functions. You can also bring your own assemblies, for example from long reads.
+  From the genomes: three binners, refined by MAGScoT and dereplicated by dRep, then quality, taxonomy and annotation of each genome.
+not_for:
+  - Long reads alone. Assemble them elsewhere, and bring the assemblies.
+  - Amplicons such as 16S. All steps expect shotgun reads.
+  - Statistics between groups. The tables of counts and abundances are made for that, but the test is yours.
+
+status:
+  state: in use  # One of: in use, first runs, simulated data, in development, moving, retired
+  tested:
+    - It runs on Roihu, the national supercomputer at CSC in Finland. Release 0.6.0 came after a successful test run there.
+    - Several tools were also run on three public cow rumen samples ([PRJEB21508](https://www.ebi.ac.uk/ena/browser/view/PRJEB21508)). The results are stored as tests in the repository.
+
+input:
+  - Paired short reads, one or several libraries for each sample
+  - The genomes of the hosts whose reads are to be removed, as FASTA. Without a host, this step is left out
+needs:
+  - The databases of the tools that you want to use. All of them together take about 3 TB, so get only those of the modules that you need.
+links:
+  Handbook (PDF, more than 450 pages): book/Snakebite-MetaG-book.pdf
+
+# One entry for each folder in workflow/rules/. `first: true` marks the results to look at first.
+modules:
+  reads:
+    question: Are the raw reads all right?
+    does: Links the reads under uniform names, and checks them with FastQC.
+    results:
+      - path: results/reads/<library>_1_fastqc.html
+        is: The quality of each file
+  reference:
+    question: Are the host genomes ready?
+    does: Recompresses and indexes the host genomes.
+    results:
+      - path: results/reference/hosts/
+        is: The genomes, with their indexes
+  preprocess:
+    question: How many reads are left, and how many belonged to the host?
+    does: Trims the reads with fastp. Then it maps them to one host after the other, and only pairs that fit nowhere go on.
+    results:
+      - path: results/preprocess/bowtie2/decontaminated_reads/
+        is: The clean reads that all later modules use
+      - path: results/preprocess/fastp/<library>_fastp.html
+        is: What the trimming took away
+  read_annotate:
+    question: What is in the reads, without any assembly?
+    does: Profiles of organisms and functions straight from the reads. The tools don't depend on each other, so choose those that suit your question.
+    results:
+      - path: results/read_annotate/metaphlan/metaphlan_profiled.tsv
+        is: Organisms in all samples, by marker genes
+        first: true
+      - path: results/read_annotate/kraken2/<database>/<library>.report
+        is: Organisms by k-mers, once for each Kraken 2 database
+      - path: results/read_annotate/krona/<database>/<library>.html
+        is: The same as a chart to click through
+      - path: results/read_annotate/singlem/microbial_fraction.tsv
+        is: The share of bacteria and archaea in all reads
+      - path: results/read_annotate/humann/humann_genefamilies.tsv
+        is: Gene families in all samples
+      - path: results/read_annotate/nonpareil/nonpareil.tsv
+        is: Whether the sequencing was deep enough for the diversity of the sample
+  assemble:
+    question: Which genomes can be put together?
+    does: Assembles each sample, or samples that you group. Three binners sort the contigs into genomes, MAGScoT picks the best bins, and dRep keeps one of each genome.
+    results:
+      - path: results/assemble/drep/dereplicated_genomes/
+        is: One FASTA file for each genome, the catalogue for all that follows
+        first: true
+      - path: results/assemble/<assembler>/<assembly>.fa.gz
+        is: All contigs of an assembly
+  quantify:
+    question: How much of each genome is in each sample?
+    does: Maps all libraries to the catalogue, and counts with CoverM.
+    results:
+      - path: results/quantify/coverm/genome.<method>.tsv
+        is: Genomes by samples, the table for your statistics
+        first: true
+      - path: results/quantify/coverm/contig.<method>.tsv
+        is: The same for single contigs
+  mag_annotate:
+    question: Who are these genomes, how complete are they, and what can they do?
+    does: Quality, taxonomy, genes and metabolism of the genomes in the catalogue.
+    results:
+      - path: results/mag_annotate/gtdbtk/gtdbtk.summary.tsv
+        is: The taxonomy of each genome
+        first: true
+      - path: results/mag_annotate/checkm2/quality_report.tsv
+        is: Completeness and contamination of each genome
+        first: true
+      - path: results/mag_annotate/dram/product.html
+        is: Metabolic pathways as a chart to click through
+      - path: results/mag_annotate/bakta/bakta.tsv
+        is: All genes with their annotation
+  contig_annotate:
+    question: Which genes are on the contigs, also on those that no genome got?
+    does: Predicts the genes of all contigs, compares them with databases of functions, and counts the reads on each gene.
+    results:
+      - path: results/contig_annotate/eggnog/<assembly>/eggnog_output.emapper.annotations
+        is: The functions of the genes
+        first: true
+      - path: results/contig_annotate/featurecounts/<assembly>/
+        is: Reads on each gene, one file for each library
+      - path: results/contig_annotate/prodigal/<assembly>/<assembly>.prodigal.fa
+        is: The proteins
+  eukaryote:
+    optional: true
+    question: Which contigs come from fungi, protists or other eukaryotes?
+    does: Three tools label each contig as eukaryotic or prokaryotic, and REMAG also bins the eukaryotic ones. The binners of `assemble` would miss them, as they look for genes of bacteria and archaea.
+    results:
+      - path: results/eukaryote/remag/<assembly>/bins/
+        is: The eukaryotic genomes
+      - path: results/eukaryote/tiara/<assembly>.tsv
+        is: The label of each contig, and the same for the other two tools
+
+origin:
+  - MetaG didn't start from scratch. Its development for the Holoruminant project began in 2024 from a fork of [`mg_assembly`](https://github.com/3d-omics/mg_assembly), a workflow of the 3D'omics project written mainly by Jorge Langa, with contributions from Raphael Eisenhofer and Amalia Toffano.
+  - That code was re-implemented between August and November 2026, with AI assistance and knowing the earlier code. The overall flow, and the choice and order of the tools for assembly, binning and dereplication, still follow `mg_assembly`. If MetaG is useful to you, please credit `mg_assembly` too. The README [has the details](https://github.com/fischuu/Snakebite-Holoruminant-MetaG#provenance-and-acknowledgements).
+chart: From the reads through preprocessing to read annotation, assembly, contig annotation, annotation of the genomes and quantification

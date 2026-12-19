@@ -203,6 +203,12 @@ The pipeline version shown in logs/reports is parsed out of the `CHANGELOG` file
 (`get_version_from_changelog()` in `workflow/Snakefile`, matching `Version X.Y.*:` and a leading patch
 number) — bump `CHANGELOG`, not a separate version constant, when releasing.
 
+### Description
+
+`docs/pipeline.yaml` says what the pipeline and each module are for, and http://snakep.it is made from it. Change it when a module
+is added, a result moves or the tests get further. Versions and tools aren't in it, they are read from `CHANGELOG`,
+`report_tools.tsv` and `tool_versions.tsv`. Its text is public.
+
 ## Reports
 
 `workflow/rules/report/<module>.smk` runs `workflow/scripts/R/render_report.R`, which renders
