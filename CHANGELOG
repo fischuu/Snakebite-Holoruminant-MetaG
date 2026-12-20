@@ -3,6 +3,11 @@
 
 Version 0.6.*:
 -----------
+14: The resource tables of the reports are complete. The jobs of assemble__magscot__hmmsearch were missing in the report
+    on assemble. For the generic helper rules (FastQC, and the indexes and statistics of samtools), the reports never
+    found Snakemake's log, so they showed the first resource set of the rule, also after a retry with a bigger one. No
+    results change, and only the reports run again. Every function of the pipeline has a test now, in tests/functions/,
+    which is how both mistakes were found. Checked against all 340 jobs of a dry run, not yet with a run on a cluster.
 13: mag_annotate goes on when an assembly has no bins. Bakta stopped with "no valid contigs" on the empty file that
     MAGScoT leaves for such an assembly, and this stopped the pipeline. mag_annotate__bakta_mags__run now writes a table
     with only a header and an empty protein file, and a WARNING in its log. The same for DRAM per assembly, which stops

@@ -2,6 +2,14 @@
 
 `tests/` holds checks to run when you change the pipeline, and `tests/README.md` lists them. @sec-testing explains the different kinds of tests in general.
 
+## The tests of the functions {#sec-function-tests}
+
+`tests/functions/` tests every function by itself: the Python functions in the Snakefile, the rules and the scripts, and the R functions that all reports share. This takes less than a minute, and it needs no data, container or cluster, so it is the first test to run after a change. `tests/functions/README.md` explains how to write one.
+
+`run.py` and `run.R` name every function that no test calls. With `--prove` they also check the tests: they replace one function after the other by one that does nothing, and one of its tests has to fail. Without this, a test that calls a function and never looks at the result would count as well.
+
+A function that gets a file name wrong can pass every dry run, because the wrong name is used everywhere. Its test compares the name with one that was written down by hand. What these tests can't find are mistakes in the shell commands and in the options of the tools, and the tests below are for that.
+
 ## The escalation test
 
 `tests/escalation/run_test.sh` needs only Docker. It runs the real `workflow/Snakefile` and rules on a real SLURM cluster in a container, with a stand-in `bgzip` that fails when a job has too little memory. It checks that a failing command stops its rule, that a rule with two resource sets gets a new and bigger SLURM job, that no retry happens inside a job, that each resource set gets one attempt, and that a rule with one resource set isn't retried. It takes about ten minutes, most of which is Snakemake waiting between its status checks.

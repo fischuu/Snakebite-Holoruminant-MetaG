@@ -17,5 +17,7 @@ def report_rule_table(module):
     for r in workflow.rules:
         if r.name.startswith((f"{module}__", "helpers__")) and r.benchmark:
             uses_shm = "shm" in (r.shellcmd or "").lower()
-            rows.append(f"{r.name}|{r.benchmark}|{int(uses_shm)}")
+            # Snakemake writes the constraints of wildcards into the pattern: {sample_id,cow01|cow02}
+            pattern = re.sub(r"\{(\w+),[^{}]*\}", r"{\1}", str(r.benchmark))
+            rows.append(f"{r.name}|{pattern}|{int(uses_shm)}")
     return ";".join(rows)

@@ -12,6 +12,20 @@ runs on HPC (SLURM) with all tools delivered as Singularity/Apptainer containers
 actually used despite `__environment__.yml` files present per module — containers are the real
 dependency mechanism, see `config/.docker.yml`).
 
+## Part of Snakepit
+
+This repository is one part of Snakepit: the Snakebite pipelines, Snakekeeper, Snakenest and the website snakep.it. A change here can need
+changes in the others. The guidelines for all parts are in the repository `Snakebite-standard`, which belongs next to this one:
+
+| In `../Snakebite-standard/` | Is |
+|---|---|
+| `CHANGE_MAP.md` | What else changes when something changes. Read it before you change something that others could notice |
+| `skill/references/` | The written rules of the pipelines: layout, rules, configuration, checks |
+| `python3 check.py --fast` | Looks whether all parts still fit together. Run it after such a change |
+| `python3 sync.py` | Carries code that the pipelines share, with Snakebite-Holoruminant-MetaG as the reference. Don't copy it by hand |
+
+If it isn't there, clone it next to this repository. If you have no access to it, say in the description of your change which shared files you touched.
+
 ## The book
 
 `book/` holds the handbook of this pipeline (Markdown chapters, PDF, examples), and it is a living document: **any change to
@@ -22,8 +36,11 @@ After changing a rule that the real run covers, compare a project with `python3 
 
 ## Running the pipeline
 
-There is no build step and no test suite (`.github/workflows/linters.yml` only runs `snakefmt` via
-super-linter). All "development" happens by editing `.smk` rule files and dry-running Snakemake.
+There is no build step, and `.github/workflows/linters.yml` only runs `snakefmt` via super-linter. Development happens by editing
+`.smk` rule files and dry-running Snakemake.
+
+**Every function has a test.** After changing or adding one, run `python3 tests/functions/run.py --prove` (needs pandas) and
+`Rscript tests/functions/run.R --prove`, and see `tests/functions/README.md` for how to write a test. The other tests are in `tests/README.md`.
 
 The pipeline is invoked through the wrapper script, never by calling `snakemake` directly in normal use:
 

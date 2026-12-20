@@ -662,7 +662,7 @@ collect_jobs <- function() {
     files <- if (grepl("\\{prefix\\}", pattern)) {
       # A helper rule can run anywhere, so look for its files in this module's folders
       suffix <- sub("^.*\\{prefix\\}", "", pattern)
-      root <- p(sub("\\{prefix\\}.*$", "", pattern), "results", ctx$module)
+      root <- p(paste0(sub("\\{prefix\\}.*$", "", pattern), "results"), ctx$module)
       found <- list.files(root, recursive = TRUE, full.names = TRUE)
       found[endsWith(found, suffix)]
     } else {

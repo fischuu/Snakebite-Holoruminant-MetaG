@@ -4,6 +4,7 @@ Checks to run when you change the pipeline. Part I of the book explains these ki
 
 | Test | What it proves | What it needs | How long |
 |------|----------------|---------------|----------|
+| `functions/run.py --prove`, `functions/run.R --prove` | Every function of the pipeline does what it should, and a test notices if one does nothing. See `functions/README.md` | Python with pandas, R with the packages of the reports | Under a minute |
 | `escalation/run_test.sh` | A failing command stops its rule, and a failed job escalates to a bigger SLURM job with one attempt per resource set | Docker | About 10 minutes |
 | `diamond_staging/run_test.sh` | The DIAMOND rules take their database from the right place in each storage situation, including when nothing can be copied | Docker | A few minutes |
 | `reports/run_test.sh [real project] [real project with metaSPAdes]` | All module reports build as on a compute node (no network, read-only image, not root), their numbers are right, an unexpected file costs only the section of its tool, and each kind of resource suggestion comes out as it should | Docker, the image `rocker/verse` | About 10 minutes under emulation |

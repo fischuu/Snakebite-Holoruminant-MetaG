@@ -1,0 +1,93 @@
+"""The functions that all Snakebite pipelines share. This file is the same in all of them, as the functions are."""
+import contextlib
+import io
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+from pipeline import rules
+
+SETS = {
+    "small": {"runtime": "30", "mem_mb": "8000", "cpus": "2", "partition": "small", "nvme": ""},
+    "medium": {"runtime": 120, "mem_mb": 32000, "cpus": 8, "partition": "small", "nvme": ""},
+    "large": {"runtime": 600, "mem_mb": 100000, "cpus": 16, "partition": "large", "nvme": "gres:nvme:100"},
+}
+
+
+def printed(function, *arguments):
+    """What a function returns, and what it prints"""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        result = function(*arguments)
+    return result, out.getvalue()
+
+
+class Escalation(unittest.TestCase):
+    def setUp(self):
+        self.f = rules("helpers/__functions__.smk", config={"resource_sets": SETS},
+                       ESCALATION_CONFIG={"one__big__run": ["large"], "two__steps__run": ["medium", "large"]})
+
+    def test_order_of_a_listed_rule(self):
+        self.assertEqual(self.f.get_escalation_order("two__steps__run"), ["medium", "large"])
+
+    def test_order_of_any_other_rule(self):
+        self.assertEqual(self.f.get_escalation_order("not__listed"), ["small", "medium", "large"])
+
+    def test_each_attempt_gets_the_next_set(self):
+        memory = self.f.esc("mem_mb", "not__listed")
+        self.assertEqual([memory(None, attempt) for attempt in (1, 2, 3)], [8000, 32000, 100000])
+
+    def test_attempts_after_the_last_set_stay_there(self):
+        self.assertEqual(self.f.esc("cpus", "two__steps__run")(None, 7), 16)
+        self.assertEqual(self.f.esc("cpus", "one__big__run")(None, 2), 16)
+
+    def test_text_in_the_configuration_becomes_numbers(self):
+        found = self.f.get_resources(None, 1, "not__listed")
+        self.assertEqual({k: found[k] for k in ("runtime", "mem_mb", "cpus", "mem_per_cpu")},
+                         {"runtime": 30, "mem_mb": 8000, "cpus": 2, "mem_per_cpu": 4000})
+        self.assertEqual((found["partition"], found["nvme"]), ("small", ""))
+
+    def test_the_attempt_is_one_of_the_resources(self):
+        if hasattr(self.f, "get_attempt"):
+            self.skipTest("The helpers are older than MetaG's: the rules take the attempt from get_attempt(), not from esc()")
+        self.assertEqual(self.f.esc("attempt", "not__listed")(None, 2), 2)
+
+    def test_the_configuration_itself_stays_as_it_is(self):
+        self.f.get_resources(None, 2, "not__listed")
+        self.assertNotIn("attempt", SETS["medium"])
+        self.assertEqual(SETS["small"]["mem_mb"], "8000")
+
+    def test_a_single_value_without_a_job(self):
+        self.assertEqual(self.f.esc_val("partition", "two__steps__run"), "small")
+        self.assertEqual(self.f.esc_val("partition", "two__steps__run", 2), "large")
+
+
+class Version(unittest.TestCase):
+    def version(self, changelog):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "workflow").mkdir()
+            if changelog is not None:
+                (Path(folder) / "CHANGELOG").write_text(changelog)
+            f = rules("Snakefile", workflow=types.SimpleNamespace(basedir=f"{folder}/workflow"))
+            return printed(f.get_version_from_changelog)
+
+    def test_the_newest_entry_is_the_version(self):
+        text = "# CHANGELOG\n\nVersion 0.6.*:\n-----\n13: Newest\n    12: not an entry\n12: Older\n\nVersion 0.5.*:\n-----\n99: Old\n"
+        self.assertEqual(self.version(text), ("0.6.13", ""))
+
+    def test_without_a_version_there_is_a_warning(self):
+        for text in ("Nothing here\n", None):
+            result, said = self.version(text)
+            self.assertEqual(result, "XX.XX")
+            self.assertIn("[WARN]", said)
+
+
+class Debug(unittest.TestCase):
+    def test_messages_only_when_asked_for(self):
+        self.assertEqual(printed(rules("Snakefile", DEBUG=True).debug, "hello")[1], "[DEBUG] hello\n")
+        self.assertEqual(printed(rules("Snakefile", DEBUG=False).debug, "hello")[1], "")
+
+
+if __name__ == "__main__":
+    unittest.main()

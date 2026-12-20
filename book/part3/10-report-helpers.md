@@ -76,7 +76,7 @@ Rscript {params.script} module=reads project={params.project_folder} \
     rules={params.rule_table:q}
 ```
 
-`rules` is a list of the module's rules with their benchmark patterns, which `report_rule_table()` takes from the workflow itself. So a new rule's resources appear without a change to the report. The generic helper rules, such as `helpers__fastqc`, count for the module in whose folder their files are.
+`rules` is a list of the module's rules with their benchmark patterns, which `report_rule_table()` takes from the workflow itself. So a new rule's resources appear without a change to the report. Snakemake adds the constraints of the wildcards to the patterns, such as `{marker_set,pfam|tigr}`, and the function takes them out, because the `|` also separates the columns of this list. The generic helper rules, such as `helpers__fastqc`, count for the module in whose folder their files are.
 
 A report must not fail at the end of a long run because a tool wrote something unexpected. So every part runs in `section()`, which turns an error into a sentence in the PDF and a line in `Rreports/<module>/section_errors.txt`. The first chunk of a report runs outside any section, and it reads the output of all the tools, so an unexpected file there would stop the whole report. This happened on the first real output of sylph. That's why this chunk reads each tool through `load_tool("sylph", ...)`, which does the same, and `no_output()` then says that the file couldn't be read, and not that it's missing.
 
