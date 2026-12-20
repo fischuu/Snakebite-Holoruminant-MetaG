@@ -7,7 +7,7 @@ usage() {
 Usage: setup_project.sh --project <new folder> --account <SLURM account> --resources <folder> [options]
 
   --project    Folder to create for this run, on your scratch space
-  --account    SLURM account the jobs are billed to, e.g. project_2009831
+  --account    SLURM account the jobs are billed to, e.g. project_XXXXXXX
   --resources  Existing folder with databases/, reference/ and MAGScoT/
   --reads      Existing folder with the example reads. Without it they are downloaded (28 GB)
   --full       Use the full read files (61-77 million pairs per sample), not the 10-million-pair subsets

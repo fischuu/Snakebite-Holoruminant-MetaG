@@ -2,7 +2,7 @@ rule assemble__concoct__run:
     """Bin the contigs of one assembly with CONCOCT, following the steps of its manual"""
     input:
         contigs=CONTIGS,
-        alignments=assembly_alignments,
+        bams=assembly_bams,
     output:
         directory(CONCOCT / "{assembly_id}"),
     log:
@@ -11,6 +11,8 @@ rule assemble__concoct__run:
         CONCOCT / "benchmark/{assembly_id}.tsv"
     container:
         docker["concoct"]
+    params:
+        compression=COMPRESSION,
     threads: esc("cpus", "assemble__concoct__run")
     resources:
         runtime=esc("runtime", "assemble__concoct__run"),
@@ -31,10 +33,12 @@ rule assemble__concoct__run:
             > "$bins/contigs_10K.fa"
 
         echo "Coverage of the pieces in each library, from its mapped reads"
+        # CONCOCT wants an index next to each BAM. The BAM itself is removed when all its readers are done, so the index
+        # goes next to a link in the folder of this job
         bams=()
-        for alignment in {input.alignments}; do
-            bam="$bins/$(basename "${{alignment%.*}}").bam"
-            samtools view -b -1 -F 4 -@ {threads} -o "$bam" "$alignment"
+        for mapped in {input.bams}; do
+            bam="$bins/$(basename "${{mapped%.mapped.bam}}").bam"
+            ln -s "$(realpath "$mapped")" "$bam"
             samtools index "$bam"
             bams+=("$bam")
         done
@@ -65,7 +69,7 @@ rule assemble__concoct__run:
         # Only the bins stay
         rm -f "$bins"/contigs_10K.* "$bins"/coverage_table.tsv "$bins"/*.csv "$bins"/*.txt \
             "${{bams[@]}}" "$bins"/*.bai
-        pigz -9 "$bins"/*.fa
+        pigz -{params.compression} "$bins"/*.fa
         """
 
 

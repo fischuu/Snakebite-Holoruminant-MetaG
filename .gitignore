@@ -3,3 +3,15 @@
 .RData
 .Ruserdata
 __pycache__/
+
+# macOS
+.DS_Store
+
+# What a run leaves in a project folder, if the pipeline's own folder is used as one
+/.snakemake/
+/results/
+/Rreports/
+/tmp/
+/docker_images/
+/slurm_out/
+*.try[0-9]*

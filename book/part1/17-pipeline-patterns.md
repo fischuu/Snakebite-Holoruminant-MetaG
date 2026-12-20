@@ -81,14 +81,14 @@ metaspades_slots="$(read_yaml metaspades_slots "$configFile")"
 
 1. It sets up `debug()`, which prints only with `PIPELINE_DEBUG=1`.
 2. It works out the pipeline's version from the first numbered line of the `CHANGELOG`.
-3. It loads `params.yaml`, `.docker.yml`, `features.yaml` and `samples.tsv`.
-4. It checks the sample sheet with `validate_samples()`. Duplicate libraries or files stop everything right away, because they would otherwise lead to silently lost data.
+3. It loads `params.yaml`, `.docker.yml`, `features.yaml` and `samples.tsv`. Settings that a project's `params.yaml` or `.docker.yml` doesn't have yet, because it was set up with an earlier version, are taken from the pipeline's own files.
+4. It checks the sample sheet with `validate_samples()`. Duplicate libraries or files stop everything right away, because they would otherwise lead to silently lost data. So does a name of a sample, library or assembly with other characters than letters, digits, `_` and `-`, as these names become parts of file names and of the names of contigs.
 5. It expands `assembly_ids`, and builds the lists `SAMPLE_LIBRARY`, `ASSEMBLY_LIBRARIES` and `ASSEMBLIES`.
-6. It picks the temporary storage for each database-heavy tool with `choose_temp()`.
+6. It picks the fast storage for copies of databases with `choose_temp()`, and reads the level of compression.
 7. It loads `escalation.yaml`.
-8. It defines the `debug` shell function for all rules with `shell.prefix`.
+8. It defines the shell functions that every rule's command starts with, with `shell.prefix`: `debug`, `job_tmp`, `stage_database` and what happens when a command ends.
 9. It includes `folders.smk` and all modules.
-10. It defines `rule all`, and sets the retries of each rule from its escalation order.
+10. It defines `rule all`, and sets the retries of each rule from its escalation order. Here it also warns about lines of `escalation.yaml` that name no rule, and stops if this Snakemake is a version that is known not to work.
 11. It adds the checksums of the results to each rule, see @sec-result-checksums.
 
 ## Resource sets and escalation
@@ -252,7 +252,26 @@ shell.prefix(
 
 The first of those lines is essential. `shell.prefix` replaces Snakemake's default prefix, which is what normally turns on strict mode, so it has to be repeated here (@sec-strict-mode). This pipeline learned that the hard way.
 
-The real prefix in `workflow/Snakefile` has two more parts: it creates `$TMPDIR` if a container doesn't see it, and it sets a trap that copies the log of a failed attempt to `{log}`, as @sec-logs-resources explains.
+The real prefix in `workflow/Snakefile` has more parts. It creates `$TMPDIR` if a container doesn't see it, and it defines these functions for all rules:
+
+| Function | What a rule writes | What it does |
+|----------|--------------------|--------------|
+| `job_tmp` | `job_tmp work results/x/tmp.XXXXXX` | Makes a folder that only this job has, with `mktemp`, and puts its path into `$work`. The folder is removed however the job ends: at its end, after an error, and when SLURM stops it at its time limit |
+| `stage_database` | `stage_database db <name> <database> <fast folder> <local folder> <attempt> <last attempt>` | Copies a database into such a folder on fast storage, if it fits, and puts the place to read it from into `$db`. Without room, only the last attempt reads the database where it is. An earlier attempt stops, so that the next one starts with the next resource set |
+| `at_exit` | nothing, it is the trap of every command | Copies the log of a failed attempt to `{log}`, as @sec-logs-resources explains, and removes the folders of `job_tmp` |
+
+A shell has one trap for its end, so a rule that sets a trap of its own would replace `at_exit`, and lose the log of the failed attempt and the cleaning up. This is why no rule of the pipeline sets a trap. A rule that has more to do at its end, such as HUMAnN, which shows its own log after a failure, defines a function `before_exit`, and `at_exit` calls it first:
+
+```bash
+before_exit() {{
+    if [ "$1" -ne 0 ]; then
+        echo "HUMAnN's own log:"
+        [...]
+    fi
+}}
+```
+
+`tests/shell_prefix/run_test.sh` tests these functions by themselves, and `tests/diamond_staging/run_test.sh` with the real DIAMOND rules.
 
 So each rule can write `debug "sample={wildcards.sample} threads={threads}"`. The message goes to stderr, and so into the log file when the rule has redirected it. With the variable unset, nothing is printed. It reaches the rules because SLURM jobs and containers inherit the environment here.
 

@@ -128,7 +128,7 @@ read_sylph <- function(file) {
 }
 sylph <- load_tool("sylph", map_dfr(names(sylph_files), ~ mutate(read_sylph(sylph_files[[.x]]), library = .x)))
 
-# ---- HUMAnN: the files per library, since the merged file repeats their headers ----
+# ---- HUMAnN: the files per library, as they are there too if the table of all libraries isn't made yet ----
 humann_files <- setNames(ra("humann", paste0(libraries(), "_genefamilies.tsv")), libraries())
 humann_files <- humann_files[file.exists(humann_files)]
 humann <- load_tool("HUMAnN", map_dfr(names(humann_files), function(library) {

@@ -147,7 +147,7 @@ Use it for single, reasonably complete genomes, when you want a standard annotat
 | `mag_annotate__bakta` | The whole catalogue, as one input |
 | `mag_annotate__bakta_mags__run` | The binned contigs of each assembly |
 
-So it doesn't run per genome. The catalogue looks like one large genome to Bakta. Its results are still annotated by contig, so you can split them up by the contig names. `--skip-crispr --skip-plot` comes from `params.yaml`. Note that Bakta also has an option `--meta`, which lets the gene prediction expect a mixture. This pipeline doesn't use it by default, and you could add it to `additional_options`.
+So it doesn't run per genome. The catalogue looks like one large genome to Bakta. Its results are still annotated by contig, so you can split them up by the contig names. `--skip-crispr --skip-plot` comes from `params.yaml`. Note that Bakta also has an option `--meta`, which lets the gene prediction expect a mixture: without it, Bakta trains one model on all contigs together, as if they were one genome. The catalogue is a mixture, so `--meta` fits it better. The pipeline doesn't use it by default, so that the genes of a project don't change with an update, and a comment in `params.yaml` gives the line for a new project: `additional_options: " --meta --skip-crispr "`.
 
 The proteins from `mag_annotate__bakta_mags__run` are the input for Proteinortho. Bakta can't run without contigs, so for an assembly without bins, the rule writes a table with only a header and an empty protein file.
 

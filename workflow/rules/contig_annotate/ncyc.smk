@@ -1,5 +1,5 @@
 rule contig_annotate__ncyc__prepare_input:
-    """Create sample sheet for NCycDB Perl wrapper (runs all samples at once)"""
+    """Count the proteins of every assembly, as NCycProfiler wants a table with the number of sequences of each file"""
     input:
         [
             CONTIG_PRODIGAL / f"{assembly_id}/{assembly_id}.prodigal.fa"
@@ -22,32 +22,27 @@ rule contig_annotate__ncyc__prepare_input:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__ncyc__prepare_input')['nvme']}",
         attempt=esc("attempt", "contig_annotate__ncyc__prepare_input"),
     params:
-        folder=config["pipeline_folder"],
-        input_dir=CONTIG_NCYC / "input",
-        outdir=NCYC / "results",
+        script_folder=SCRIPT_FOLDER,
     shell:
         """
-        echo "=== Running contig_annotate__ncyc__prepare_input ===" > {log} 2>&1
-        debug "input_dir={params.input_dir} output={output}" 2>> {log}
-
-        mkdir -p {params.input_dir}
-
-        # Link prodigal fasta files into CONTIG_NCYC/input
-        for fasta in {input}; do
-            debug "linking $fasta into {params.input_dir}" 2>> {log}
-            ln -sf $(realpath $fasta) {params.input_dir}/$(basename $fasta)
-        done
-
-        {params.folder}/workflow/scripts/prepare_ncyc_inputs.sh {params.input_dir} {output} fa >> {log} 2>&1
-        
-        echo "=== Finished contig_annotate__ncyc__prepare_input ===" >> {log} 2>&1
+        exec > {log} 2>&1
+        debug "files=$(echo {input} | wc -w) output={output}"
+        bash {params.script_folder}/prepare_ncyc_inputs.sh {output} fa {input}
         """
 
 
 rule contig_annotate__ncyc__run:
-    """Run NCycDB Perl wrapper on all samples from prodigal"""
+    """Genes of the nitrogen cycle among the proteins of all assemblies (NCycProfiler with DIAMOND)
+
+    NCycProfiler takes every file of a folder and writes DIAMOND's hits next to them first. So it gets a folder of this
+    job's own with links to the listed files, as for the reads (read_annotate__ncyc__run).
+    """
     input:
-        CONTIG_NCYC / "ncyc_samples.tsv",
+        samples=CONTIG_NCYC / "ncyc_samples.tsv",
+        proteins=[
+            CONTIG_PRODIGAL / f"{assembly_id}/{assembly_id}.prodigal.fa"
+            for assembly_id in ASSEMBLIES
+        ],
     output:
         CONTIG_NCYC / "ncyc_results.tsv",
     log:
@@ -65,32 +60,35 @@ rule contig_annotate__ncyc__run:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__ncyc__run')['nvme']}",
         attempt=esc("attempt", "contig_annotate__ncyc__run"),
     params:
-        folder=config["pipeline_folder"],
+        script_folder=SCRIPT_FOLDER,
         outdir=CONTIG_NCYC,
-        input_dir=CONTIG_NCYC / "input",
         faa=features["databases"]["ncyc"],
     shell:
         """
-        echo "=== Running contig_annotate__ncyc__run ===" > {log} 2>&1
+        exec > {log} 2>&1
 
-        # Extract the database folder (we assume that all files are in the same ncyc folder)
-        db_faa={params.faa}
-        db_folder=$(dirname "$db_faa")
-        debug "threads={threads} input_dir={params.input_dir} db_faa=$db_faa db_folder=$db_folder outdir={params.outdir}" 2>> {log}
+        # The other files of the database are expected next to the .faa
+        db_folder=$(dirname {params.faa})
+        debug "threads={threads} db_faa={params.faa} db_folder=$db_folder outdir={params.outdir}"
 
-        perl {params.folder}/workflow/scripts/NCycProfiler.PL \
-                            -d {params.input_dir} \
+        # job_tmp is a function of shell.prefix in the Snakefile: a folder of this job's own, removed however the job ends
+        job_tmp links {params.outdir}/proteins.XXXXXX
+        for proteins in {input.proteins}; do
+            ln -s "$(realpath "$proteins")" "$links/"
+        done
+
+        perl {params.script_folder}/NCycProfiler.PL \
+                            -d "$links" \
                             -db_faa {params.faa} \
-                            -db_folder $db_folder \
+                            -db_folder "$db_folder" \
                             -m diamond -f fa -s prot \
-                            -si {input}  \
+                            -si {input.samples} \
                             -of {params.outdir} \
-                            -o {output} >> {log} 2>&1
-        
-        echo "=== Finished contig_annotate__ncyc__run ===" >> {log} 2>&1
+                            -o {output}
         """
 
 
 rule contig_annotate__ncyc:
+    """Find the genes of the nitrogen cycle among the proteins of all assemblies (not part of contig_annotate, see contig_annotate_extra)"""
     input:
         rules.contig_annotate__ncyc__run.output,

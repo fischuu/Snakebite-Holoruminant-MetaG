@@ -1,5 +1,8 @@
 rule read_annotate__phyloflash__run:
-    """Run PhyloFlash over one sample
+    """The 16S and 18S rRNA reads of one library and their taxonomy, with phyloFlash
+
+    phyloFlash writes into the folder it is started in, so it runs in a folder of this job's own, and its files are
+    moved to their place when it is done. Its names can have no dot, so the library is <sample>_<library> here.
     """
     input:
         forward_=CLEAN_FORWARD,
@@ -27,20 +30,28 @@ rule read_annotate__phyloflash__run:
         outdir=PHYLOFLASH,
     shell:
         """
-        debug "threads={threads} lib={params.lib} dbhome={input.phyloflash_dbs} outdir={params.outdir}" 2>> {log}
-        phyloFlash.pl -dbhome {input.phyloflash_dbs} \
-                      -lib {params.lib} -CPUs {threads} \
-                      -read1 {input.forward_} \
-                      -read2 {input.reverse_} \
-                      -almosteverything 2>> {log} 1>&2
+        exec > {log} 2>&1
+        debug "threads={threads} lib={params.lib} dbhome={input.phyloflash_dbs} outdir={params.outdir}"
 
-        mkdir -p {params.outdir}
-        mv {params.lib}.* {params.outdir}
+        # job_tmp is one of the functions that every command starts with (shell.prefix in the Snakefile)
+        job_tmp work {params.outdir}/{params.lib}.work.XXXXXX
+        dbhome=$(realpath {input.phyloflash_dbs})
+        forward=$(realpath {input.forward_})
+        reverse=$(realpath {input.reverse_})
+        (
+            cd "$work"
+            phyloFlash.pl -dbhome "$dbhome" \
+                          -lib {params.lib} -CPUs {threads} \
+                          -read1 "$forward" \
+                          -read2 "$reverse" \
+                          -almosteverything
+        )
+        mv "$work"/{params.lib}.* {params.outdir}/
         """
 
 
 rule read_annotate__phyloflash__condense:
-    """Aggregate all the PhyloFlash results into a single table"""
+    """The logs of phyloFlash for all libraries in one file"""
     input:
         phyloflash_logs=[
             PHYLOFLASH / f"{sample_id}_{library_id}.phyloFlash.log"
@@ -54,8 +65,6 @@ rule read_annotate__phyloflash__condense:
         PHYLOFLASH / "benchmark/phyloflash.tsv"
     container:
         docker["phyloflash"]
-    params:
-        input_dir=PHYLOFLASH,
     threads: esc("cpus", "read_annotate__phyloflash__condense")
     resources:
         runtime=esc("runtime", "read_annotate__phyloflash__condense"),
@@ -66,10 +75,13 @@ rule read_annotate__phyloflash__condense:
         attempt=esc("attempt", "read_annotate__phyloflash__condense"),
     shell:
         """
-        cat {input.phyloflash_logs} > {output} 2> {log}
+        exec 2> {log}
+        debug "logs=$(echo {input.phyloflash_logs} | wc -w) output={output}"
+        cat {input.phyloflash_logs} > {output}
         """
 
 
 rule read_annotate__phyloflash:
+    """phyloFlash for every library, and the file with all its logs"""
     input:
         rules.read_annotate__phyloflash__condense.output,

@@ -24,7 +24,7 @@ results/quantify/index/dereplicated_genomes
 results/quantify/bowtie2/{sample_id}.{library_id}.cram
         │  quantify__coverm__genome__run, quantify__coverm__contig_one
         ▼
-results/quantify/coverm/{genome,contig}/{method}/{sample_id}.{library_id}.tsv
+results/quantify/coverm/{genome,contig}/{sample_id}.{library_id}.tsv  (all methods)
         │  quantify__coverm__genome_aggregate, quantify__coverm__contig_aggregate
         ▼
 results/quantify/coverm/{genome,contig}.{method}.tsv
@@ -41,7 +41,7 @@ This rule indexes the catalogue once.
 ```bash
 bowtie2 --threads {threads} --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
         -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
-    | samtools sort -@ {threads} -m {params.sort_memory} -l 9 -M --reference {input.catalogue} \
+    | samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -M --reference {input.catalogue} \
         -o {output} -
 ```
 
@@ -55,32 +55,34 @@ This is the same pattern as in the module `preprocess`, with the same explanatio
 
 ## Counting
 
-@sec-tool-coverm explains the tool and its measures. The rules run once per library and per method.
+@sec-tool-coverm explains the tool and its measures. The rules run once per library, and CoverM computes all methods in that one reading of the alignment. Until version 0.6 there was one job per library and method, so with four methods each alignment was read four times.
 
 ### `quantify__coverm__genome__run`
 
 ```bash
 samtools view -1 -F 4 -T {input.catalogue} {input.alignment} \
-    | coverm genome -b /dev/stdin -m {wildcards.method} -s {params.settings[separator]} \
-        --min-covered-fraction {params.settings[min_covered_fraction]} \
+    | coverm genome -b /dev/stdin -m {params.methods} -s {params.settings[separator]} \
+        --min-covered-fraction {params.settings[min_covered_fraction]} {params.filters} \
     > {output}
 ```
+
+The table of a library has the genomes as rows and one column per method, in the order of `methods` in `params.yaml`. `coverm_methods()` checks that list at the start: CoverM can't combine `coverage_histogram` and `metabat` with other methods, so the pipeline refuses them. `{params.filters}` are the options that say which reads count, see below.
 
 `samtools view -F 4` passes on the mapped reads as BAM, since CoverM can't read CRAM. `-s @` is why contig names have their special format: CoverM takes everything before the `@` as the name of the genome, so `ERR2019410:bin_00012@contig_00000001` counts for the genome `ERR2019410:bin_00012`. This way the catalogue doesn't need a separate list of which contig belongs to which genome.
 
 ### `quantify__coverm__genome_aggregate`
 
-This rule joins the tables of all libraries into one, using `workflow/scripts/coverm_wide_table.R`, with the MAGs as rows and the libraries as columns. The target for all methods is `quantify__coverm__genome`.
+This rule runs once per method. It takes the column of its method from the table of each library and joins them into one table, using `workflow/scripts/coverm_wide_table.R`, with the MAGs as rows and the libraries as columns. The libraries are those of `samples.tsv`, and not whatever files are in the folder. The target for all methods is `quantify__coverm__genome`.
 
 ### `quantify__coverm__contig_one`
 
 ```bash
 samtools view -1 -F 4 -T {input.catalogue} {input.alignment} \
-    | coverm contig -b /dev/stdin -m {wildcards.method} --proper-pairs-only \
+    | coverm contig -b /dev/stdin -m {params.methods} {params.filters} \
     > {output}
 ```
 
-The same on the level of contigs. Note `--proper-pairs-only`, which counts only reads whose mate maps as expected. The genome-level rule doesn't use this option, so the two levels don't add up exactly.
+The same on the level of contigs. With the default settings, `{params.filters}` is `--proper-pairs-only` here, which counts only reads whose mate maps as expected, and it is empty on the genome level. So the two levels don't add up exactly.
 
 ### `quantify__coverm__contig_aggregate` and `quantify__coverm__contig`
 
@@ -94,6 +96,13 @@ These do the same as on the genome level. `quantify__coverm` asks for both level
 | `quantify: coverm: genome: min_covered_fraction` | 0.0 | Report a genome only if this share of it is covered |
 | `quantify: coverm: genome: separator` | `@` | What separates genome and contig in a name |
 | `quantify: coverm: contig: methods` | `count`, `covered_bases`, `length`, `tpm` | The same for contigs |
+| `quantify: coverm: <level>: proper_pairs_only` | `false` for genomes, `true` for contigs | Count only reads whose mate maps as expected |
+| `quantify: coverm: <level>: min_read_percent_identity` | 0 | Count only reads of which at least this percentage of the aligned bases match. 0: no limit |
+| `quantify: coverm: <level>: min_read_aligned_percent` | 0 | Count only reads of which at least this percentage is aligned. 0: no limit |
+
+**About the reads that count:** with the defaults, every mapped read counts for a MAG, also one that matches at 80% only and may come from a relative of that genome. The defaults give the numbers of the versions before 0.7, so that the tables of a project don't change with an update. For a new project, consider 95 and 75 for the two limits, on both levels, which is a common choice for counting at the level of species. They change all tables of this module.
+
+CoverM only gets the reads that mapped. So the row `unmapped` that its method `relative_abundance` writes doesn't say how much of a library is in no MAG. The statistics of samtools above do.
 
 **About `min_covered_fraction`:** with 0.0, a genome counts as present with a single read. CoverM's own default is higher, because a few reads can map to a genome that isn't really there, for example through a conserved gene. With this setting, you have to do this filtering yourself. The table `covered_bases` divided by `length` gives you the share of each genome that is covered, and this is the basis for it.
 
@@ -118,4 +127,5 @@ Note that a value of TPM is relative: the sum over a sample is fixed, and it cov
 - All libraries are mapped to the same catalogue, so the values are comparable between samples.
 - Only organisms with a MAG are counted, so check the share of mapped reads.
 - `genome.count.tsv` and `genome.tpm.tsv` are the main results.
+- Which reads count is a setting: the defaults count every mapped read.
 - With the default `min_covered_fraction`, you have to filter weakly covered genomes yourself.

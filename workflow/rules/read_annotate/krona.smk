@@ -1,7 +1,5 @@
 rule read_annotate__krona__visualize:
-    """
-    Create Krona plots for Kraken2 output.
-    """
+    """Draw the Kraken2 report of one library as a Krona chart"""
     input:
         KRAKEN2 / "{kraken_db}" / "{sample_id}.{library_id}.report",
     output:
@@ -9,7 +7,7 @@ rule read_annotate__krona__visualize:
     log:
         KRONA / "{kraken_db}_{sample_id}.{library_id}.log",
     benchmark:
-        KRONA / "benchmark/{kraken_db}_{sample_id}.{library_id}bsk.tsv"
+        KRONA / "benchmark/{kraken_db}_{sample_id}.{library_id}.tsv"
     threads: esc("cpus", "read_annotate__krona__visualize")
     resources:
         runtime=esc("runtime", "read_annotate__krona__visualize"),
@@ -24,11 +22,12 @@ rule read_annotate__krona__visualize:
         krona_db=features["databases"]["krona"],
     shell:
         """
-        debug "input={input} output={output} krona_db={params.krona_db}" 2> {log}
+        exec > {log} 2>&1
+        debug "input={input} output={output} krona_db={params.krona_db}"
         # Columns of a Kraken2 report: 5 is the taxon, 3 the reads assigned directly to it.
         # -q 0: a report has no read names. Without it, Krona takes the percentages in column 1 for them, and writes
         # one file per taxon next to the chart when the report has more than 10,000 lines.
-        ktImportTaxonomy -q 0 -t 5 -m 3 {input} -o {output} --tax {params.krona_db} 2>> {log} 1>&2
+        ktImportTaxonomy -q 0 -t 5 -m 3 {input} -o {output} --tax {params.krona_db}
         """
 
 

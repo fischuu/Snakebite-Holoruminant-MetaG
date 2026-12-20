@@ -1,5 +1,5 @@
 rule contig_annotate__hmmer__assign:
-    """Run HMMER."""
+    """Search the proteins of one assembly with the profiles of one HMMER database (hmmsearch)"""
     input:
         fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa",
         database=lambda w: features["databases"]["hmmer"][w.hmmer_db],
@@ -30,28 +30,25 @@ rule contig_annotate__hmmer__assign:
         docker["assemble"]
     shell:
         """
-           echo "=== Running hmmsearch for assembly {wildcards.assembly_id} on database {wildcards.hmmer_db} ===" > {log}
-           echo "Start time: $(date)" >> {log}
-           debug "threads={threads} domT={params.domt} database={input.database} fa={input.fa} out_folder={params.out_folder}" 2>> {log}
+        exec > {log} 2>&1
+        debug "threads={threads} domT={params.domt} database={input.database} fa={input.fa} out_folder={params.out_folder}"
 
-           hmmsearch \
+        hmmsearch \
             -o {output.out} \
             -A {output.aln} \
             --tblout {output.tblout} \
             --domtblout {output.domtblout} \
             --pfamtblout {output.pfam} \
             --acc \
+            --cpu {threads} \
             --domT {params.domt} \
             {input.database} \
-            {input.fa} 2>> {log} 1>&2
-            
-            echo "End time: $(date)" >> {log}
-            echo "=== hmmsearch finished for assembly {wildcards.assembly_id} ===" >> {log}
+            {input.fa}
         """
 
 
 rule contig_annotate__hmmer:
-    """Run all HMMER steps"""
+    """Search the proteins of every assembly with every HMMER database of features.yaml"""
     input:
         [
             CONTIG_HMMER / hmmer_db / f"{assembly_id}.out"

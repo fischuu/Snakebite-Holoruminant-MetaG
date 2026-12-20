@@ -66,6 +66,7 @@ rule assemble__bowtie2__map:
         sort_memory=params["assemble"]["samtools"]["mem"],
         rg_id=compose_rg_id,
         rg_extra=compose_rg_extra,
+        compression=COMPRESSION,
     shell:
         """
         try_log={log}.try{resources.attempt}
@@ -76,10 +77,43 @@ rule assemble__bowtie2__map:
                 -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
             | samtools view -b -o {output.unsorted} -
 
-        samtools sort -@ {threads} -m {params.sort_memory} -l 9 -O {SAMTOOLS_OUTTYPE} \
+        samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -O {SAMTOOLS_OUTTYPE} \
             -o {output.alignment} {output.unsorted}
 
         mv "$try_log" {log}
+        """
+
+
+rule assemble__bowtie2__bam:
+    """The mapped reads of one library on one assembly as BAM, for the binners, which don't read CRAM
+
+    CONCOCT and MetaBAT2 each made this file for themselves before, with the same command. It is removed when both
+    are done. featureCounts has its own (contig_annotate__cram_to_bam), as it also counts the reads that didn't map.
+    """
+    input:
+        ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.{ALIGN_EXT}",
+    output:
+        temp(ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.mapped.bam"),
+    log:
+        ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.mapped.log",
+    benchmark:
+        ASSEMBLY_MAPPING / f"benchmark/{_LIBRARY_ON_ASSEMBLY}.mapped.tsv"
+    container:
+        docker["assemble"]
+    threads: esc("cpus", "assemble__bowtie2__bam")
+    resources:
+        runtime=esc("runtime", "assemble__bowtie2__bam"),
+        mem_mb=esc("mem_mb", "assemble__bowtie2__bam"),
+        cpus_per_task=esc("cpus", "assemble__bowtie2__bam"),
+        slurm_partition=esc("partition", "assemble__bowtie2__bam"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'assemble__bowtie2__bam')['nvme']}",
+        attempt=esc("attempt", "assemble__bowtie2__bam"),
+    shell:
+        """
+        exec > {log} 2>&1
+        debug "threads={threads} alignment={input} bam={output}"
+        # -F 4: without the reads that didn't map. -1: fast compression, as the file doesn't stay
+        samtools view -b -1 -F 4 -@ {threads} -o {output} {input}
         """
 
 

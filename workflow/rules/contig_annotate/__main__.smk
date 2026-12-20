@@ -10,7 +10,7 @@ include: "prodigal.smk"
 
 
 rule contig_annotate:
-    """Annotate on contig level"""
+    """Predict the genes of every assembly, annotate them, and count the reads in them"""
     input:
         rules.contig_annotate__camper.input,
         [
@@ -29,5 +29,6 @@ rule contig_annotate:
 
 
 rule contig_annotate_extra:
+    """The tools of contig_annotate that only run when asked for: NCyc"""
     input:
         rules.contig_annotate__ncyc.input,

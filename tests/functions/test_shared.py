@@ -1,6 +1,7 @@
 """The functions that all Snakebite pipelines share. This file is the same in all of them, as the functions are."""
 import contextlib
 import io
+import re
 import tempfile
 import types
 import unittest
@@ -61,6 +62,36 @@ class Escalation(unittest.TestCase):
     def test_a_single_value_without_a_job(self):
         self.assertEqual(self.f.esc_val("partition", "two__steps__run"), "small")
         self.assertEqual(self.f.esc_val("partition", "two__steps__run", 2), "large")
+
+
+class Configuration(unittest.TestCase):
+    def setUp(self):
+        self.f = rules("helpers/__functions__.smk")
+
+    def test_a_switch_however_it_is_written(self):
+        for on in ("True", "true", True, "yes", "on", " TRUE ", 1):
+            self.assertEqual(self.f.switch(on, "copy_dbs"), "True")
+        for off in ("False", "false", False, "no", "off", 0):
+            self.assertEqual(self.f.switch(off, "copy_dbs"), "False")
+
+    def test_a_switch_that_is_neither_on_nor_off(self):
+        for wrong in ("Ture", "", None, "/dev/shm"):
+            with self.assertRaisesRegex(ValueError, 'copy_dbs is "' + re.escape(str(wrong)) + '".*"True" or "False"'):
+                self.f.switch(wrong, "copy_dbs")
+
+    def test_lines_of_the_escalation_that_do_nothing(self):
+        escalation = {"a__b__run": ["small"], "a__b__rnu": ["large"], "a__b": ["medium"], "old__name": ["small"]}
+        typo, idle = self.f.escalation_lines_without_effect(escalation, ["a__b__run", "c__d__run"], ["a__b", "all"])
+        self.assertRegex(typo, r"doesn't have: a__b__rnu, old__name\. .*default sets")
+        self.assertRegex(idle, r"run no command.*: a__b$")
+        self.assertEqual(self.f.escalation_lines_without_effect({"a__b__run": ["small"]}, ["a__b__run"], ["a__b"]), [])
+
+    def test_versions_of_snakemake(self):
+        for fine in ("8.0.0", "9.11.8", "9.13.7", "9.14.5", "9.27.1", "10.0.0", "9.14.5+12.g1a2b3c"):
+            self.assertIsNone(self.f.refused_snakemake(fine), fine)
+        for broken in ("9.14.0", "9.14.2", "9.14.4"):
+            self.assertRegex(self.f.refused_snakemake(broken), f"Snakemake {re.escape(broken)}.*issue 3853.*9.14.5")
+        self.assertRegex(self.f.refused_snakemake("7.32.4"), "Snakemake 7.32.4.*needs Snakemake 8")
 
 
 class Version(unittest.TestCase):

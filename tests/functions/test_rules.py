@@ -1,9 +1,13 @@
 """The functions of this pipeline's own rules, and of its Snakefile"""
+import contextlib
+import io
+import tempfile
 import types
 import unittest
 from pathlib import Path
 
 import pandas as pd
+import yaml
 from pipeline import rules, wildcards
 
 # s1 has two libraries. s1.L1 goes into two assemblies, so it has two rows once the assemblies are split up
@@ -32,6 +36,33 @@ class SampleSheet(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "same forward/reverse file"):
                 self.f.validate_samples(self.sheet(*rows), "x")
 
+    def test_names_that_could_be_cut_at_the_wrong_place(self):
+        sheet = pd.DataFrame([["s.1", "L 1", "a", "b", "a1, rumen:2"], ["s2", "L1", "c", "d", "a1"], ["_s3", "L-1_x", "e", "f", None]],
+                             columns=["sample_id", "library_id", "forward_filename", "reverse_filename", "assembly_ids"])
+        with self.assertRaises(ValueError) as stop:
+            self.f.validate_samples(sheet, "x.tsv")
+        message = str(stop.exception)
+        self.assertRegex(message, r"Names in sample_id.*\n'_s3', 's\.1'\n")
+        self.assertRegex(message, r"Names in library_id.*\n'L 1'\n")
+        self.assertRegex(message, r"Names in assembly_ids.*\n'rumen:2'\n")
+        self.assertNotIn("'a1'", message)
+        self.assertNotIn("L-1_x", message)
+
+    def test_a_row_without_a_name(self):
+        with self.assertRaisesRegex(ValueError, r"(?s)Rows without sample_id or library_id.*s9"):
+            self.f.validate_samples(self.sheet(["s9", None, "a", "b"], ["s2", "L1", "c", "d"]), "x.tsv")
+
+    def test_two_libraries_that_share_one_joined_name(self):
+        """phyloFlash's files are <sample_id>_<library_id>, so a_b + c and a + b_c would be one file"""
+        with self.assertRaises(ValueError) as stop:
+            self.f.validate_samples(self.sheet(["a_b", "c", "r1", "r2"], ["a", "b_c", "r3", "r4"], ["a", "c", "r5", "r6"]), "x.tsv")
+        self.assertRegex(str(stop.exception), r"(?s)same name once sample_id and library_id are joined.*a_b +c .*\n *a +b_c ")
+        self.assertNotIn("r5", str(stop.exception))
+        # The same library twice is another problem, and is named only as that
+        with self.assertRaises(ValueError) as stop:
+            self.f.validate_samples(self.sheet(["s1", "L1", "a", "b"], ["s1", "L1", "c", "d"]), "x.tsv")
+        self.assertNotIn("joined with _", str(stop.exception))
+
     def test_assemblies_of_a_cell(self):
         self.assertEqual(self.f.split_assembly_ids("a1, all"), ["a1", "all"])
         self.assertEqual(self.f.split_assembly_ids(float("nan")), [])
@@ -43,18 +74,80 @@ class SampleSheet(unittest.TestCase):
             self.f.choose_temp("", "", "")
 
 
+class Settings(unittest.TestCase):
+    """A project's params.yaml is older than the pipeline's as soon as the pipeline is updated"""
+    def setUp(self):
+        self.f = rules("Snakefile", pd=pd, yaml=yaml)
+        self.default = {"assemble": {"drep": {"comp": 50, "con": 10}, "megahit": {"kmin": 21}}, "hmmer": {"domt": {"fe": 54.4}}, "new": 1}
+
+    def test_missing_settings_come_from_the_pipeline(self):
+        own = {"assemble": {"drep": {"con": 5}}, "hmmer": {"domt": {"fe": 60}}}
+        merged, taken, unknown = self.f.with_defaults(own, self.default)
+        self.assertEqual(merged, {"assemble": {"drep": {"con": 5, "comp": 50}, "megahit": {"kmin": 21}}, "hmmer": {"domt": {"fe": 60}}, "new": 1})
+        self.assertEqual(taken, ["assemble: drep: comp", "assemble: megahit", "new"])
+        self.assertEqual(unknown, [])
+
+    def test_the_own_settings_keep_their_order(self):
+        """The settings of a tool are a parameter of its rule, and Snakemake runs a rule again if a parameter changes"""
+        merged, _, _ = self.f.with_defaults({"assemble": {"megahit": {"kmin": 27}, "drep": {"con": 5, "comp": 60}}}, self.default)
+        self.assertEqual(list(merged["assemble"]), ["megahit", "drep"])
+        self.assertEqual(list(merged["assemble"]["drep"]), ["con", "comp"])
+
+    def test_settings_that_the_pipeline_does_not_know(self):
+        own = {"assemble": {"drep": {"comp": 50, "con": 10, "contamination": 5}, "megahit": {"kmin": 21}}, "hmmer": {"domt": {"fe": 1, "mine": 2}}, "new": 1}
+        merged, taken, unknown = self.f.with_defaults(own, self.default, open_=["hmmer: domt"])
+        self.assertEqual((taken, unknown), ([], ["assemble: drep: contamination"]))
+        self.assertEqual(merged, own)
+        self.assertEqual(self.f.with_defaults(own, self.default)[2], ["assemble: drep: contamination", "hmmer: domt: mine"])
+
+    def test_an_empty_file(self):
+        self.assertEqual(self.f.with_defaults(None, {"a": 1}), ({"a": 1}, ["a"], []))
+
+    def test_reading_the_files_and_saying_what_was_taken(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "workflow").mkdir()
+            (Path(folder) / "config").mkdir()
+            (Path(folder) / "config/params.yaml").write_text("drep:\n  comp: 50  # percent\n  con: 10\n")
+            (Path(folder) / "own.yaml").write_text("drep:\n  comp: 70\n  cnt: 5\n")
+            self.assertEqual(self.f.read_yaml(Path(folder) / "own.yaml"), {"drep": {"comp": 70, "cnt": 5}})
+            for remote, lines in [(False, 2), (True, 0)]:
+                self.f.workflow = types.SimpleNamespace(basedir=str(Path(folder) / "workflow"), remote_exec=remote)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    settings = self.f.read_settings(str(Path(folder) / "own.yaml"), "params.yaml")
+                self.assertEqual(settings, {"drep": {"comp": 70, "cnt": 5, "con": 10}})
+                self.assertEqual(len(out.getvalue().splitlines()), lines)
+                if lines:
+                    self.assertRegex(out.getvalue(), r"\[INFO\] .*own.yaml doesn't have these settings.*: drep: con\n")
+                    self.assertRegex(out.getvalue(), r"\[WARN\] .*doesn't know.*: drep: cnt\n")
+
+
+    def test_how_the_names_of_diamonds_hits_are_read(self):
+        settings = {"read_annotate": {"diamond": {"max-target-seqs": 1, "names": {"cazy": "families", "kegg": "whole", "mine": "sideways"}}},
+                    "contig_annotate": {"diamond": {"names": {}}}, "quantify": {}}
+        names = rules("Snakefile", pd=pd, yaml=yaml, params=settings).diamond_names
+        self.assertEqual(names("read_annotate", "cazy"), "families")
+        self.assertEqual(names("read_annotate", "kegg"), "whole")
+        # A database that nobody wrote a line for works too, and so does a params file from before the setting
+        self.assertEqual(names("read_annotate", "uniref"), "whole")
+        self.assertEqual(names("contig_annotate", "cazy"), "whole")
+        self.assertEqual(names("quantify", "cazy"), "whole")
+        with self.assertRaisesRegex(ValueError, 'read_annotate: diamond: names: mine is "sideways"'):
+            names("read_annotate", "mine")
+
+
 class Reads(unittest.TestCase):
     def setUp(self):
         self.f = rules("reads/__functions__.smk", samples=SAMPLES)
 
     def test_files_of_a_library_that_is_in_two_assemblies(self):
-        library = wildcards(sample="s1", library="L1")
+        library = wildcards(sample_id="s1", library_id="L1")
         self.assertEqual((self.f.get_forward(library), self.f.get_reverse(library)), ("s1_1.fq.gz", "s1_2.fq.gz"))
         self.assertEqual(self.f._reads_sample_row(library)["forward_adapter"], "AAA")
 
     def test_an_unknown_library(self):
         with self.assertRaisesRegex(ValueError, "found 0"):
-            self.f.get_forward(wildcards(sample="s2", library="L2"))
+            self.f.get_forward(wildcards(sample_id="s2", library_id="L2"))
 
 
 class Preprocess(unittest.TestCase):
@@ -106,12 +199,43 @@ class Assemble(unittest.TestCase):
         self.assertEqual(self.functions().assembly_alignment_indexes(every), ["map/all.s1.L1.cram.crai", "map/all.s2.L1.cram.crai"])
         self.assertEqual(self.functions(ALIGN_EXT="bam").assembly_alignment_indexes(every)[0], "map/all.s1.L1.bam.bai")
 
+    def test_the_bams_of_the_binners(self):
+        every = wildcards(assembly_id="all")
+        self.assertEqual(self.functions().assembly_bams(every), [Path("map/all.s1.L1.mapped.bam"), Path("map/all.s2.L1.mapped.bam")])
+        # the same name for both kinds of alignment, as the binners don't have to know which one the project keeps
+        self.assertEqual(self.functions(ALIGN_EXT="bam").assembly_bams(wildcards(assembly_id="a1"))[1], Path("map/a1.s1.L2.mapped.bam"))
+
 
 class OtherModules(unittest.TestCase):
+    def coverm(self, **settings):
+        mode = {"methods": ["count", "tpm"], "proper_pairs_only": False, "min_read_percent_identity": 0, "min_read_aligned_percent": 0, **settings}
+        return rules("quantify/__functions__.smk", COVERM=Path("coverm"), SAMPLE_LIBRARY=[["s1", "L1"], ["s2", "L1"]],
+                     params={"quantify": {"coverm": {"genome": mode, "contig": mode}}})
+
     def test_coverm_tables(self):
-        f = rules("quantify/__functions__.smk", COVERM=Path("coverm"), SAMPLE_LIBRARY=[["s1", "L1"], ["s2", "L1"]])
-        self.assertEqual(f.coverm_library_tables("genome")(wildcards(method="count")),
-                         [Path("coverm/genome/count/s1.L1.tsv"), Path("coverm/genome/count/s2.L1.tsv")])
+        # one table per library, which has all methods
+        self.assertEqual(self.coverm().coverm_library_tables("genome"), [Path("coverm/genome/s1.L1.tsv"), Path("coverm/genome/s2.L1.tsv")])
+        self.assertEqual(self.coverm().coverm_library_tables("contig")[1], Path("coverm/contig/s2.L1.tsv"))
+
+    def test_coverm_methods(self):
+        self.assertEqual(self.coverm().coverm_methods("genome"), ["count", "tpm"])
+        self.assertEqual(self.coverm(methods="tpm count").coverm_methods("contig"), ["tpm", "count"])
+        for methods, said in (([], "is empty"), (None, "is empty"), (["tpm", "count", "tpm"], "has tpm more than once"),
+                              (["count", "metabat"], "has metabat"), (["coverage_histogram"], "has coverage_histogram")):
+            with self.assertRaises(ValueError) as stopped:
+                self.coverm(methods=methods).coverm_methods("contig")
+            self.assertIn("quantify: coverm: contig: methods in the params file " + said, str(stopped.exception))
+
+    def test_coverm_filters(self):
+        self.assertEqual(self.coverm().coverm_filters("genome"), "")
+        self.assertEqual(self.coverm(proper_pairs_only=True).coverm_filters("contig"), "--proper-pairs-only")
+        self.assertEqual(self.coverm(proper_pairs_only=True, min_read_percent_identity=95, min_read_aligned_percent=75.5).coverm_filters("genome"),
+                         "--proper-pairs-only --min-read-percent-identity 95 --min-read-aligned-percent 75.5")
+        for setting, value in (("proper_pairs_only", "yes"), ("proper_pairs_only", 1), ("min_read_percent_identity", "95"),
+                               ("min_read_percent_identity", True), ("min_read_aligned_percent", 101), ("min_read_aligned_percent", -1)):
+            with self.assertRaises(ValueError) as stopped:
+                self.coverm(**{setting: value}).coverm_filters("genome")
+            self.assertIn(f"quantify: coverm: genome: {setting} in the params file is {value!r}", str(stopped.exception))
 
     def phylophlan(self, entries):
         f = rules("mag_annotate/__functions__.smk", features={"databases": {"phylophlan": entries}})
@@ -139,7 +263,7 @@ class OtherModules(unittest.TestCase):
 
         f = rules("contig_annotate/__functions__.smk", CONTIG_EGGNOG=Path("eggnog"),
                   checkpoints=types.SimpleNamespace(contig_annotate__cut_prodigal=Checkpoint()),
-                  glob_wildcards=lambda pattern: asked.append(pattern) or types.SimpleNamespace(i=["00", "01"]),
+                  glob_wildcards=lambda pattern: asked.append(pattern) or types.SimpleNamespace(i=["01", "00"]),
                   expand=lambda pattern, i, assembly_id: [str(pattern).format(i=x, assembly_id=assembly_id) for x in i])
         w = Wildcards(assembly_id="a1")
         self.assertEqual(f.contig_annotate_aggregate_assembly_eggnog_search(w),
@@ -147,6 +271,8 @@ class OtherModules(unittest.TestCase):
         self.assertEqual(f.contig_annotate_aggregate_annotations_eggnog_search(w),
                          [f"eggnog/a1/Chunks/prodigal.chunk.{i}.emapper.annotations" for i in ("00", "01")])
         self.assertEqual(asked, [{"assembly_id": "a1"}, "cut/a1/prodigal.chunk.{i}"] * 2)
+        # the chunks in the order of the proteins, however the folder lists them
+        self.assertEqual(f.eggnog_chunks(w), ["00", "01"])
 
     def test_remag_gets_every_alignment(self):
         f = rules("eukaryote/__functions__.smk", assembly_alignments=lambda w: [f"{w.assembly_id}.x.bam", f"{w.assembly_id}.y.bam"])

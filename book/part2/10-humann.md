@@ -53,7 +53,7 @@ humann --input "$reads" --output {params.out_folder} \
 
 The option `--remove-temp-output` deletes the large intermediate files, but only at the very end. How the rule keeps them small until then is in @sec-humann-disk.
 
-`read_annotate__humann__condense` then writes `humann_genefamilies.tsv`. Note that this is a plain concatenation of the tables, so the result has one block per library, each with its own header. For a real table with one column per sample, use `humann_join_tables` on the single files.
+`read_annotate__humann__condense` then joins the tables of all libraries with `humann_join_tables`, into `humann_genefamilies.tsv` and `humann_pathabundance.tsv`, each with one column per library. Until version 0.6 it was a plain concatenation of the gene families, so the result had one block per library, each with its own header.
 
 Only the gene families are declared as output, but the pathway tables are also in the same folder.
 

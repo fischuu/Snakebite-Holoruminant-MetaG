@@ -1,7 +1,5 @@
 rule mag_annotate__phylophlan:
-    """
-    Run phylophlan for the dereplicated genomes
-    """
+    """Assign every dereplicated genome to its closest species-level genome bin (SGB) with PhyloPhlAn"""
     input:
         MAG_GENOMES,
     output:
@@ -27,19 +25,17 @@ rule mag_annotate__phylophlan:
         database_folder=phylophlan_sgb_database("folder"),
     shell:
         """
-            echo Running Phylophlan on $(hostname) 2>> {log} 1>&2
-            debug "input={input} threads={threads} result={params.result} database={params.database_folder}/{params.database}" 2>> {log}
+        exec > {log} 2>&1
+        debug "input={input} threads={threads} result={params.result} database={params.database_folder}/{params.database}"
 
-            mkdir -p {output.folder}
+        mkdir -p {output.folder}
 
-            phylophlan_assign_sgbs -i {input} \
-                                   -d {params.database} \
-                                   --database_folder {params.database_folder} \
-                                   -e fa.gz \
-                                   -o {params.result} \
-                                   --nproc {threads} \
-                                   --verbose \
-                                   --overwrite \
-                                   2>> {log} 1>&2
-
-      """
+        phylophlan_assign_sgbs -i {input} \
+                               -d {params.database} \
+                               --database_folder {params.database_folder} \
+                               -e fa.gz \
+                               -o {params.result} \
+                               --nproc {threads} \
+                               --verbose \
+                               --overwrite
+        """

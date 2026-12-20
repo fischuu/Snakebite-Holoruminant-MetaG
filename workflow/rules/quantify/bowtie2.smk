@@ -52,6 +52,7 @@ rule quantify__bowtie2__map:
         attempt=esc("attempt", "quantify__bowtie2__map"),
     params:
         sort_memory=params["quantify"]["samtools"]["mem"],
+        compression=COMPRESSION,
         rg_id=compose_rg_id,
         rg_extra=compose_rg_extra,
     shell:
@@ -64,7 +65,7 @@ rule quantify__bowtie2__map:
 
         bowtie2 --threads {threads} --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
                 -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
-            | samtools sort -@ {threads} -m {params.sort_memory} -l 9 -M --reference {input.catalogue} \
+            | samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -M --reference {input.catalogue} \
                 -o {output} -
         """
 

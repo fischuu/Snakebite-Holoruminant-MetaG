@@ -43,7 +43,7 @@ The steps to perform are
 
 ```
 # Go to the folder, to where you would like to clone the pipeline, e.g. 
- cd /users/fischerd/git
+ cd /users/yourname/git
 
 # First, clone the pipeline into that folder
   git clone git@github.com:fischuu/Snakebite-Holoruminant-MetaG.git
@@ -61,14 +61,14 @@ The steps to perform are
   PIPELINEFOLDER=$(pwd)
   
 # If previous doesn't work, you can set it also manually like for example this
-  PIPELINEFOLDER="/users/fischerd/git/Snakebite-Holoruminant-MetaG"
+  PIPELINEFOLDER="/users/yourname/git/Snakebite-Holoruminant-MetaG"
 ```
 
 Next, we setup a project folder in our scratch space of the HPC, here we will run the pipeline
 
 ```
 # Go to the project space of your HPC, e.g. 
-  cd /scratch/project_2009831
+  cd /scratch/project_XXXXXXX
 
 # Create a folder for the new project
   mkdir My_holor_project
@@ -78,7 +78,7 @@ Next, we setup a project folder in our scratch space of the HPC, here we will ru
   PROJECTFOLDER=$(pwd)
   
 # Or manually the same thing again, in case the $(pwd) did not work for you:  
-  PROJECTFOLDER="/scratch/project_2009831/My_holor_project"
+  PROJECTFOLDER="/scratch/project_XXXXXXX/My_holor_project"
 ```
 
 Then we need to download the pre-compiled databases and reference genomes.
@@ -196,7 +196,7 @@ the resources also to a new project, e.g. by creating a symbolic link
 
 ```
 cd $PROJECTFOLDER
-ln -s /work/users/fischerd/RESOURCES/resources .
+ln -s /work/users/yourname/RESOURCES/resources .
 ```
 
 (Of course you can also adjsut the paths to the databases in the config file, if you prefer this option)

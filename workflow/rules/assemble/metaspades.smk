@@ -31,6 +31,7 @@ rule assemble__metaspades__run:
         workdir=lambda w: METASPADES / w.assembly_id,
         settings=params["assemble"]["metaspades"],
         script_folder=SCRIPT_FOLDER,
+        compression=COMPRESSION,
     shell:
         """
         try_log={log}.try{resources.attempt}
@@ -45,9 +46,9 @@ rule assemble__metaspades__run:
             {params.settings[additional_options]}
 
         python {params.script_folder}/contig_ids.py {wildcards.assembly_id} {params.workdir}/contigs.fasta \
-            | bgzip -l 9 -@ {threads} > {output.contigs}
+            | bgzip -l {params.compression} -@ {threads} > {output.contigs}
 
-        tar -cv -I "pigz -9 -p {threads}" --remove-files -f {output.workdir_archive} {params.workdir}
+        tar -cv -I "pigz -{params.compression} -p {threads}" --remove-files -f {output.workdir_archive} {params.workdir}
 
         mv "$try_log" {log}
         """

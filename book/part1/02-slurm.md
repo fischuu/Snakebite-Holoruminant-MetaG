@@ -215,7 +215,7 @@ Arrays work well for one step on many samples. But when one step has to wait for
 For debugging, you sometimes want a terminal on a compute node. Ask for one like this:
 
 ```bash
-srun --account=project_2009831 --partition=small --time=01:00:00 --mem=8G --cpus-per-task=2 --pty bash
+srun --account=project_XXXXXXX --partition=small --time=01:00:00 --mem=8G --cpus-per-task=2 --pty bash
 ```
 
 Once SLURM finds room, your prompt moves to a compute node, and you can run commands by hand. Type `exit` to give it back. CSC also has a shortcut called `sinteractive`. This wasn't run for this book, since a terminal session can't be recorded by our examples.

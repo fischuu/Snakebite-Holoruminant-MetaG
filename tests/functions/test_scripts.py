@@ -124,5 +124,84 @@ class FixAnnotations(Scripts):
         self.assertEqual((self.folder / "out.tsv").read_text(), "\tfasta\tx\nbin1@c1\tbin1\t5\nalone\n")
 
 
+class MagSummary(Scripts):
+    TAX = "d__Bacteria;p__Bacillota;c__Clostridia;o__Lachnospirales;f__Lachnospiraceae;g__Blautia;s__"
+
+    def setUp(self):
+        super().setUp()
+        self.s = script("mag_summary.py")
+
+    def test_names_without_the_endings_of_the_tools(self):
+        self.assertEqual([self.s.genome_name(n) for n in ("x/a1:bin_000001.fa.gz", "a1:bin_000001.fa", "a1:bin_000001", "g.fna", "g.fasta.gz")],
+                         ["a1:bin_000001", "a1:bin_000001", "a1:bin_000001", "g", "g"])
+
+    def test_statistics_of_a_fasta(self):
+        plain = self.file("g.fa", ">c1 x\nACGT\nAC\n>c2\nGGGGGGGGNN\n>c3\nTT\n")
+        self.assertEqual(self.s.fasta_statistics(plain), {"size_bp": 18, "contigs": 3, "n50_bp": 10, "gc_percent": "68.75"})
+        with gzip.open(self.folder / "g.fa.gz", "wt") as packed:
+            packed.write(">c1\nacgt\n>c2\nAT\n>c3\nAT\n")
+        self.assertEqual(self.s.fasta_statistics(self.folder / "g.fa.gz"), {"size_bp": 8, "contigs": 3, "n50_bp": 4, "gc_percent": "25.00"})
+        self.assertEqual(self.s.fasta_statistics(self.file("none.fa", "")), {"size_bp": 0, "contigs": 0, "n50_bp": 0, "gc_percent": "NA"})
+
+    def test_the_classes_of_the_report(self):
+        q = self.s.quality_class
+        self.assertEqual([q("95", "1"), q(90, 4.99), q(90, 5), q("50.0", "9.9"), q(49.9, 0), q(92, 12), q("", "1"), q(None, None)],
+                         ["High", "High", "Medium", "Medium", "Low", "Low", "NA", "NA"])
+
+    def test_ranks_of_gtdb(self):
+        found = self.s.ranks(self.TAX + "Blautia wexlerae")
+        self.assertEqual((found["domain"], found["family"], found["species"]), ("Bacteria", "Lachnospiraceae", "Blautia wexlerae"))
+        self.assertEqual(self.s.ranks(self.TAX)["species"], "NA")
+        self.assertEqual(set(self.s.ranks("Unclassified Bacteria").values()) | set(self.s.ranks(None).values()), {"NA"})
+
+    def test_tables_by_the_name_of_the_genome(self):
+        rows = self.s.read_table(self.file("t.tsv", "Name\tCompleteness\na1:bin_000001.fa\t61.5\n"), "Name")
+        self.assertEqual(rows, {"a1:bin_000001": {"Name": "a1:bin_000001.fa", "Completeness": "61.5"}})
+        self.assertEqual(self.s.read_table(self.file("empty.tsv", ""), "Name"), {})
+        with self.assertRaises(SystemExit) as stopped:
+            self.s.read_table(self.file("other.tsv", "Genome\tScore\ng1\t90\n"), "Name")
+        self.assertIn("has no column Name. Its columns: Genome, Score", str(stopped.exception))
+
+    def test_drams_names_only_end_like_ours(self):
+        rows = {"cat.fa_a1:bin_000001": 1, "cat.fa_x_a1:bin_000001": 2, "a2:bin_000001": 3, "other": 4}
+        self.assertEqual(self.s.rows_by_ending(rows, ["a1:bin_000001", "x_a1:bin_000001", "a2:bin_000001", "a3:bin_000001"]),
+                         {"a1:bin_000001": 1, "x_a1:bin_000001": 2, "a2:bin_000001": 3})
+
+    def project(self):
+        genomes = self.folder / "genomes"
+        genomes.mkdir()
+        for name, sequence in (("a1:bin_000001", "ACGTACGTAC"), ("a2:bin_000007", "GGGG")):
+            with gzip.open(genomes / f"{name}.fa.gz", "wt") as packed:
+                packed.write(f">{name}@contig_00000001\n{sequence}\n>{name}@contig_00000002\nAT\n")
+        (genomes / "notes.txt").write_text("not a genome")
+        return (genomes,
+                self.file("checkm2.tsv", "Name\tCompleteness\tContamination\na1:bin_000001.fa\t95.5\t1.2\na2:bin_000007.fa\t61.5\t0.09\n"),
+                self.file("gtdbtk.tsv", f"user_genome\tclassification\na1:bin_000001\t{self.TAX}Blautia wexlerae\n"),
+                self.file("dram.tsv", "genome\t5S rRNA\t16S rRNA\t23S rRNA\ttRNA count\ncat.fa_a1:bin_000001\t1\t\t2 present\t19\n"))
+
+    def test_as_the_rule_calls_it(self):
+        code, out, err = call("mag_summary.py", *self.project())
+        self.assertEqual((code, err), (0, "2 genomes, 1 with a taxonomy, 1 in DRAM's table\n"))
+        lines = [line.split("\t") for line in out.splitlines()]
+        self.assertEqual(lines[0], self.s.COLUMNS)
+        self.assertEqual(lines[1], ["a1:bin_000001", "a1", "000001", "12", "2", "10", "41.67", "95.5", "1.2", "High", self.TAX + "Blautia wexlerae",
+                                    "Bacteria", "Bacillota", "Clostridia", "Lachnospirales", "Lachnospiraceae", "Blautia", "Blautia wexlerae", "1", "NA", "2 present", "19"])
+        self.assertEqual(lines[2], ["a2:bin_000007", "a2", "000007", "6", "2", "4", "66.67", "61.5", "0.09", "Medium"] + ["NA"] * 12)
+        self.assertEqual(len(lines), 3)
+
+    def test_empty_tables_of_the_other_tools_and_what_stops_it(self):
+        genomes, checkm2, _, _ = self.project()
+        empty = self.file("empty.tsv", "")
+        code, out, _ = call("mag_summary.py", genomes, checkm2, empty, empty)
+        self.assertEqual((code, out.splitlines()[1].split("\t")[9:12]), (0, ["High", "NA", "NA"]))
+        code, out, err = call("mag_summary.py", genomes, self.file("one.tsv", "Name\tCompleteness\tContamination\na1:bin_000001.fa\t95\t1\n"), empty, empty)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("has no line for 1 of 2 genomes", err)
+        self.assertIn("a2:bin_000007", err)
+        (self.folder / "none").mkdir()
+        self.assertIn("has no genomes", call("mag_summary.py", self.folder / "none", checkm2, empty, empty)[2])
+        self.assertIn("Usage: mag_summary.py", call("mag_summary.py", genomes)[2])
+
+
 if __name__ == "__main__":
     unittest.main()

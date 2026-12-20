@@ -1,12 +1,19 @@
 rule mag_annotate__bakta:
-    """Run Bakta over the dereplicated mags"""
+    """Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA
+
+    Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With --meta in
+    mag_annotate: bakta: additional_options of the params file it uses its model for metagenomes instead.
+
+    Bakta always keeps a log of its own, bakta.log, next to its results. Two programs that write the same file
+    overwrite each other, so the log of this rule, with what Bakta prints, has another name.
+    """
     input:
         contigs=MAG_CATALOGUE,
     output:
         tsv=BAKTA / "bakta.tsv",
         faa=BAKTA / "bakta.faa",
     log:
-        BAKTA / "bakta.log",
+        BAKTA / "bakta.run.log",
     benchmark:
         BAKTA / "benchmark.tsv"
     container:
@@ -25,17 +32,13 @@ rule mag_annotate__bakta:
         attempt=esc("attempt", "mag_annotate__bakta"),
     shell:
         """
-        # bakta's own tempfile handling is fine with the container's default
-        # /tmp, but it spawns tRNAscan-SE as a subprocess, which does its own
-        # independent $TMPDIR lookup for Infernal/cmsearch scratch files and
-        # inherits whatever TMPDIR this shell has -- on this cluster that's a
-        # SLURM-assigned per-job path that only exists on the real host /tmp,
-        # not inside the container's bind-mounted one (same root cause as the
-        # magscot/parallel fix). Point it at our own guaranteed-to-exist
-        # subdirectory instead of trusting the inherited value.
-        tmp_dir=$(mktemp -d "/tmp/bakta.XXXXXX")
-        trap 'rm -rf "$tmp_dir"' EXIT
-        trap 'exit 143' TERM INT
+        exec > {log} 2>&1
+        debug "db={params.db} out_dir={params.out_dir} threads={threads} contigs={input.contigs} options={params.options}"
+
+        # Bakta starts tRNAscan-SE, which looks up $TMPDIR itself. On a cluster that can be a folder of the SLURM job
+        # that the container doesn't see, so it gets a folder of this job's own, which is removed however the job
+        # ends (job_tmp is a function of shell.prefix in the Snakefile).
+        job_tmp tmp_dir "/tmp/bakta.XXXXXX"
         export TMPDIR="$tmp_dir"
 
         bakta --db {params.db} \
@@ -45,22 +48,17 @@ rule mag_annotate__bakta:
               --prefix bakta \
               --threads {threads} \
               {params.options} \
-              {input.contigs} \
-              > {log} 2>&1
-
-        rm --recursive --force "$tmp_dir"
-
-        # bakta's own invocation truncates {log}, so this diagnostic line has to
-        # come after it rather than before, or it would be wiped out.
-        debug "db={params.db} out_dir={params.out_dir} threads={threads} contigs={input.contigs} tmp_dir=$tmp_dir" 2>> {log}
+              {input.contigs}
         """
 
 
 rule mag_annotate__bakta_mags__run:
-    """Run Bakta over the binned contigs of one assembly
+    """Run Bakta over the binned contigs of one assembly, so the bins before dereplication
 
     An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason
     to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file.
+
+    Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta.
     """
     input:
         contigs=MAGSCOT / "{assembly_id}.fa.gz",
@@ -68,7 +66,7 @@ rule mag_annotate__bakta_mags__run:
         tsv=BAKTAMAG / "bakta_{assembly_id}.tsv",
         faa=BAKTAMAG / "bakta_{assembly_id}.faa",
     log:
-        BAKTAMAG / "bakta_{assembly_id}.log",
+        BAKTAMAG / "bakta_{assembly_id}.run.log",
     benchmark:
         BAKTAMAG / "benchmark_{assembly_id}.tsv"
     container:
@@ -87,21 +85,19 @@ rule mag_annotate__bakta_mags__run:
         attempt=esc("attempt", "mag_annotate__bakta_mags__run"),
     shell:
         """
+        exec > {log} 2>&1
+        debug "assembly_id={wildcards.assembly_id} db={params.db} out_dir={params.out_dir} threads={threads} options={params.options}"
+
         n_contigs=$(zcat {input.contigs} | awk '/^>/ {{ n++ }} END {{ print n + 0 }}')
         if [ "$n_contigs" -eq 0 ]; then
-            echo "WARNING: this assembly has no bins, so {input.contigs} is empty and Bakta has nothing to annotate" > {log}
+            echo "WARNING: this assembly has no bins, so {input.contigs} is empty and Bakta has nothing to annotate"
             printf '#Sequence Id\tType\tStart\tStop\tStrand\tLocus Tag\tGene\tProduct\tDbXrefs\n' > {output.tsv}
             : > {output.faa}
             exit 0
         fi
 
-        # See mag_annotate__bakta above: tRNAscan-SE (spawned by bakta as a
-        # subprocess) does its own $TMPDIR lookup, which on this cluster
-        # inherits a SLURM per-job path invisible inside the container's
-        # bind-mounted /tmp. Use our own guaranteed-to-exist subdirectory.
-        tmp_dir=$(mktemp -d "/tmp/bakta_mags.{wildcards.assembly_id}.XXXXXX")
-        trap 'rm -rf "$tmp_dir"' EXIT
-        trap 'exit 143' TERM INT
+        # A folder of this job's own for tRNAscan-SE, see mag_annotate__bakta
+        job_tmp tmp_dir "/tmp/bakta_mags.{wildcards.assembly_id}.XXXXXX"
         export TMPDIR="$tmp_dir"
 
         bakta --db {params.db} \
@@ -111,16 +107,11 @@ rule mag_annotate__bakta_mags__run:
               --prefix bakta_{wildcards.assembly_id} \
               --threads {threads} \
               {params.options} \
-              {input.contigs} \
-              > {log} 2>&1
-
-        rm --recursive --force "$tmp_dir"
-
-        debug "assembly_id={wildcards.assembly_id} db={params.db} out_dir={params.out_dir} threads={threads} tmp_dir=$tmp_dir" 2>> {log}
+              {input.contigs}
         """
 
 
 rule mag_annotate__bakta_mags:
-    """Run Bakta over the dereplicated mags"""
+    """Run Bakta over the binned contigs of every assembly"""
     input:
         expand(BAKTAMAG / "bakta_{assembly_id}.faa", assembly_id=ASSEMBLIES),

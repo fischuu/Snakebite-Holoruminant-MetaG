@@ -59,7 +59,7 @@ The rule `read_annotate__kraken2__assign`, which @sec-module-read-annotate expla
 
 It uses the reads after fastp and **before** host removal. So the report also tells you how much host DNA there is.
 
-No `--confidence` is set, so the default of 0 applies, and you should keep that in mind when reading low-abundance taxa.
+No `--confidence` is set by default, so Kraken2's own default of 0 applies, and you should keep that in mind when reading low-abundance taxa. `read_annotate: kraken2: extra` in `params.yaml` takes further options, for example `"--confidence 0.1 --minimum-hit-groups 3"` for fewer false species. It is empty by default, as it changes all reports.
 
 Databases are listed in `features.yaml`. The `standard` database needs about 140 GB of memory, and `refseq500` about 1.4 TB.
 

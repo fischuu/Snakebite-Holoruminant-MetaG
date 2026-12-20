@@ -56,7 +56,7 @@ The rule for reads uses `--max-target-seqs 1`, so it reports just one hit per re
 
 Sensitivity stays at the default, so distant homologs may be missed.
 
-An R script turns the hits of the reads into feature tables, in `read_annotate__diamond__summarise`. It's chosen by the name of the database, so for a new database you have to provide such a script.
+An R script, `workflow/scripts/R/diamond_summary.R`, turns the hits into feature tables, in `read_annotate__diamond__summarise` and `contig_annotate__diamond__summarise`. How it reads the names of a database is a setting, `diamond: names` in `params.yaml`: `families` for names like `<protein>|<family>|<family>`, and `whole` for all others, which is also what a database without a line gets. Until version 0.6 there was one script per database, chosen by its name, so a new database needed a script of its own.
 
 ## On real data
 

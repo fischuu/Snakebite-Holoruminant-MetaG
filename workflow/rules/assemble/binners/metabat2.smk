@@ -2,7 +2,8 @@ rule assemble__metabat2__run:
     """Bin the contigs of one assembly with MetaBAT2, using each contig's depth in each library"""
     input:
         contigs=CONTIGS,
-        alignments=assembly_alignments,
+        bams=assembly_bams,
+        # MetaBAT2 doesn't read these. They are asked for here so that every alignment keeps its index, as before
         indexes=assembly_alignment_indexes,
     output:
         directory(METABAT2 / "{assembly_id}"),
@@ -14,6 +15,7 @@ rule assemble__metabat2__run:
         docker["assemble"]
     params:
         min_contig=params["assemble"]["metabat"]["min_contig_len"],
+        compression=COMPRESSION,
     threads: esc("cpus", "assemble__metabat2__run")
     resources:
         runtime=esc("runtime", "assemble__metabat2__run"),
@@ -25,24 +27,25 @@ rule assemble__metabat2__run:
     shell:
         """
         exec > {log} 2>&1
-        depth={METABAT2}/{wildcards.assembly_id}.depth
-        pairs={METABAT2}/{wildcards.assembly_id}.paired
-        debug "assembly_id={wildcards.assembly_id} threads={threads} min_contig={params.min_contig} depth=$depth"
+        debug "assembly_id={wildcards.assembly_id} threads={threads} min_contig={params.min_contig}"
 
+        # The depth of the contigs, in a folder of this job's own, which is removed however the job ends (job_tmp is a
+        # function of shell.prefix in the Snakefile). The BAMs get the names there that they had when this rule made
+        # them itself, as the names are the column names of the depth table
+        job_tmp work {METABAT2}/{wildcards.assembly_id}.work.XXXXXX
         bams=()
-        for alignment in {input.alignments}; do
-            bam="{METABAT2}/$(basename "${{alignment%.*}}").bam"
-            samtools view -b -1 -F 4 -@ {threads} -o "$bam" "$alignment"
+        for mapped in {input.bams}; do
+            bam="$work/$(basename "${{mapped%.mapped.bam}}").bam"
+            ln -s "$(realpath "$mapped")" "$bam"
             bams+=("$bam")
         done
 
-        jgi_summarize_bam_contig_depths --outputDepth "$depth" --pairedContigs "$pairs" "${{bams[@]}}"
+        jgi_summarize_bam_contig_depths --outputDepth "$work/depth" --pairedContigs "$work/paired" "${{bams[@]}}"
 
-        metabat2 -i {input.contigs} -a "$depth" -o {output}/bin \
+        metabat2 -i {input.contigs} -a "$work/depth" -o {output}/bin \
             -m {params.min_contig} -t {threads} -v
 
-        rm -f "${{bams[@]}}" "$depth" "$pairs"
-        find {output} -name "*.fa" -exec pigz -9 {{}} +
+        find {output} -name "*.fa" -exec pigz -{params.compression} {{}} +
 
         # A small or poor assembly can leave MetaBAT2 without bins. That's no error for MetaBAT2 either.
         if [ -z "$(find {output} -name '*.fa.gz' -print -quit)" ]; then

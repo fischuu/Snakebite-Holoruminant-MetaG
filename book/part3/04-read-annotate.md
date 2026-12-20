@@ -38,26 +38,20 @@ Kraken2 with the standard database has to read 140 GB from disk, and on a networ
 2. The local NVMe disk, if the database fits there
 3. The original place, without copying, but only as a last resort
 
-The rule measures what is free with `df` and compares this with the size of the database:
+This is the same for Kraken2 and DIAMOND, so it's one shell function, `stage_database`, which every command of the pipeline has (@sec-pipeline-patterns). The rule of Kraken2 calls it like this:
 
 ```bash
-if [ "$db_size" -lt "$shm_avail" ]; then
-    db_dst="$db_shm"
-elif [ "$db_size" -lt "$nvme_avail" ]; then
-    db_dst="$db_nvme"
-elif [ {resources.attempt} -eq {params.max_attempt} ]; then
-    db_dst="$db_src"
-else
-    echo "database too large for available fast storage; aborting attempt {resources.attempt} to trigger escalation"
-    exit 1
-fi
+stage_database db {wildcards.kraken_db} {input.database} "$fast" "{params.nvme_dir}" \
+    {resources.attempt} {resources.max_attempt} "*.k2d"
 ```
 
-The third case explains the escalation here. If the database fits nowhere, the attempt fails on purpose, and the next resource set may offer a bigger disk. Only the last attempt runs from the slow original place.
+The function measures the database with `du` and what is free with `df`. It copies the files `*.k2d` into the first of the two places that has room, and puts the place to read the database from into `$db`. If the database fits nowhere, the attempt fails on purpose, so that the next one starts with the next resource set, which may offer a bigger disk. Only the last attempt reads from the slow original place.
 
-Each job copies the database into a folder of its own, which `mktemp -d` makes next to the configured place, for example `/dev/shm/standard.k3Xq9a`. Several jobs on one node often stage the same database at the same moment, for example the DIAMOND jobs of different samples, and with one shared folder they got in each other's way: a copy failed with `cp: cannot create regular file ...: File exists`, or a job deleted the database while another one still read it. Before version 0.6.1 this could happen.
+Each job copies the database into a folder of its own, which `mktemp -d` makes in the configured place, for example `/dev/shm/standard.k3Xq9a`. Several jobs on one node often stage the same database at the same moment, for example the DIAMOND jobs of different samples, and with one shared folder they got in each other's way: a copy failed with `cp: cannot create regular file ...: File exists`, or a job deleted the database while another one still read it. Before version 0.6.1 this could happen.
 
-A `trap` on the exit of the shell removes the copy however the job ends: when it's done, when a command fails, and when SLURM ends it with `TERM` at its time limit. Only a job killed with `SIGKILL` leaves its copy behind, until the node cleans up. This can be a reason why a later job on the same node sees less space.
+The copy is removed however the job ends: when it's done, when a command fails, and when SLURM ends it with `TERM` at its time limit. Only a job killed with `SIGKILL` leaves its copy behind, until the node cleans up. This can be a reason why a later job on the same node sees less space.
+
+Until version 0.6 each rule had this logic in its own command, in slightly different forms. `tests/shell_prefix/run_test.sh` and `tests/diamond_staging/run_test.sh` test the function.
 
 With `copy_dbs: "False"` nothing is copied, and the database is read in place.
 
@@ -71,18 +65,21 @@ After staging, it loops over the samples:
 
 ```bash
 kraken2 \
-    --db "$db_dst" \
+    --db "$db" \
     --threads {threads} \
     --gzip-compressed \
     --paired \
     --report "$report" \
     --memory-mapping \
+    {params.extra} \
     "$forward" "$reverse" \
     2> "$sample_log" \
     | pigz --processes {threads} > "$out_gz"
 ```
 
 `--memory-mapping` makes Kraken2 read the database files directly instead of loading them into its own memory. This is why they should be on a fast place, and why this saves memory when the files are in `/dev/shm`.
+
+`{params.extra}` is `read_annotate: kraken2: extra` in `params.yaml`, which is empty by default. Kraken2 reports a species for a read that shares a single k-mer with it, so large databases give many species that aren't there. `"--confidence 0.1 --minimum-hit-groups 3"` asks for more evidence and is a common choice for a new project. It changes all reports, so it isn't the default.
 
 Without the option `--output`, Kraken2 writes its per-read output to the standard output, which goes through a pipe into `pigz`. Its messages go to the standard error, and so to the log of the sample.
 
@@ -152,8 +149,11 @@ metaphlan {input.forward_},{input.reverse_} \
           --nproc {threads} \
           --input_type fastq \
           -o {output.mp_out} \
-          --bowtie2db {input.data}
+          --bowtie2db {input.data} \
+          {params.index}
 ```
+
+`{params.index}` is `--index <version>` if `databases: metaphlan4_index` in `features.yaml` names a version of the database, such as `mpa_vJun23_CHOCOPhlAnSGB_202403`. Without it, MetaPhlAn takes the newest one that it finds in the folder, so the profiles depend on what is in the folder that day. Set it when the folder has several versions, or to be sure that all libraries of a project are profiled with the same one.
 
 `--bowtie2out` keeps the intermediate mapping, so that MetaPhlAn could be rerun with other settings without mapping again.
 
@@ -187,7 +187,9 @@ The intermediate files are in `results/read_annotate/humann/`, in a folder per l
 
 ### `read_annotate__humann__condense`
 
-This rule concatenates the tables of the gene families into `humann_genefamilies.tsv`. Note that it's a plain `cat`, so the result holds one block per sample, each with its own header, and not a table with one column per sample. Use `humann_join_tables` if you need that. `read_annotate__humann` is the target.
+This rule joins the tables of all libraries with HUMAnN's own `humann_join_tables`: the gene families into `humann_genefamilies.tsv`, and the abundances of the pathways into `humann_pathabundance.tsv`. Each is a table with one line per gene family or pathway and one column per library. Only the libraries of `samples.tsv` are joined, as the rule gives the tool a folder of its own with links to their tables. `read_annotate__humann` is the target.
+
+Until version 0.6 this rule was a plain `cat` of the gene families, so the file held one block per library, each with its own header, and the pathways weren't joined at all. HUMAnN has written the tables of pathways of each library all along, `{sample_id}.{library_id}_pathabundance.tsv` and `_pathcoverage.tsv`, and they are declared as results now.
 
 ## phyloFlash
 
@@ -229,7 +231,14 @@ The wildcard `{diamond_db}` is a name in `features.yaml`.
 
 ### `read_annotate__diamond__summarise`
 
-This rule runs an R script that turns the hits into feature tables, `summary_a.tsv` and `summary_b.tsv`. The script is found by the name of the database, as `workflow/scripts/downstream_scripts/create_featuretable_diamond_{diamond_db}.R`. **So if you add your own database under another name, you also have to provide this script**, otherwise this rule fails. `read_annotate__diamond` is the target.
+This rule runs `workflow/scripts/R/diamond_summary.R`, which turns the hits of all libraries into two feature tables, `summary_a.tsv` and `summary_b.tsv`, with the features as rows and the libraries as columns. What a feature is depends on how the names of the database are built, and this is a setting for each database:
+
+| `read_annotate: diamond: names: <database>` | For names like | `summary_a.tsv` | `summary_b.tsv` |
+|------|------|------|------|
+| `families` | `<protein>\|<family>\|<family>`, as in CAZy and FunGene | A hit counts once for each of its families | A hit is shared among its families, so the sums are the numbers of hits |
+| `whole` | Anything else, as in KEGG | A hit counts for the name as it is | The same table |
+
+A database without a line is read as `whole`, so a database of your own needs nothing but its line in `features.yaml`. Until version 0.6 there was one R script per database, found by its name, and the rule failed for a database without one. `read_annotate__diamond` is the target.
 
 ## Nonpareil
 
@@ -263,11 +272,11 @@ These rules are only part of the target `read_annotate_extra`, not of `read_anno
 
 ### `read_annotate__ncyc__prepare_input`
 
-This rule writes the sample sheet that the Perl script expects, using `workflow/scripts/prepare_ncyc_inputs.sh`.
+This rule counts the reads of each file of the listed libraries and writes the table that the Perl script expects, using `workflow/scripts/prepare_ncyc_inputs.sh`.
 
 ### `read_annotate__ncyc__run`
 
-This rule runs `workflow/scripts/NCycProfiler.PL`, which comes with the pipeline, on all samples at once. It uses DIAMOND for the search, and writes one table, `ncyc_results.tsv`. `read_annotate__ncyc` is the target.
+This rule runs `workflow/scripts/NCycProfiler.PL`, which comes with the pipeline, on all samples at once. It uses DIAMOND for the search, and writes one table, `ncyc_results.tsv`. The script takes every file of a folder and writes DIAMOND's hits next to them. So it gets a folder of the job's own with links to the reads of the listed libraries, and not the folder of the clean reads, where it used to leave its hits and where the reads of a library that was taken out of `samples.tsv` would still count. `read_annotate__ncyc` is the target.
 
 ## The options in one place
 

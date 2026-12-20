@@ -9,6 +9,7 @@ include: "eggnog.smk"
 include: "checkm2.smk"
 include: "proteinortho.smk"
 include: "phylophlan.smk"
+include: "summary.smk"
 
 
 rule mag_annotate:
@@ -25,4 +26,5 @@ rule mag_annotate:
         rules.mag_annotate__dram_mags.input,
         rules.mag_annotate__proteinortho.output,
         rules.mag_annotate__phylophlan.output,
+        rules.mag_annotate__summary.input,
         PIPELINE_REPORT / "mag_annotate.pdf",

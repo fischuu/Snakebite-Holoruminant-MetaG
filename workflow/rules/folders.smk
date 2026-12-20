@@ -62,6 +62,7 @@ BAKTAMAG = MAG_ANNOT / "bakta_mags"
 EGGNOG = MAG_ANNOT / "eggnog"
 PHYLOPHLAN = MAG_ANNOT / "phylophlan"
 PROTEINORTHO = MAG_ANNOT / "proteinortho"
+MAG_SUMMARY = MAG_ANNOT / "summary"
 SYLPH = MAG_ANNOT / "sylph"
 
 # contig annotation

@@ -1,12 +1,16 @@
 rule quantify__coverm__genome__run:
-    """CoverM values of the MAGs in one library, for one method"""
+    """CoverM values of the MAGs in one library: one table with a column per method
+
+    CoverM gives all methods in one reading of the alignment, in the order they are written. Before, every method
+    was a job of its own that read the alignment again.
+    """
     input:
         alignment=MAG_CRAM,
         index=MAG_CRAI,
         catalogue=MAG_CATALOGUE,
         fai=MAG_CATALOGUE_FAI,
     output:
-        COVERM / "genome" / "{method}" / f"{LIBRARY}.tsv",
+        COVERM / "genome" / f"{LIBRARY}.tsv",
     container:
         docker["quantify"]
     threads: esc("cpus", "quantify__coverm__genome__run")
@@ -18,26 +22,28 @@ rule quantify__coverm__genome__run:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'quantify__coverm__genome__run')['nvme']}",
         attempt=esc("attempt", "quantify__coverm__genome__run"),
     log:
-        COVERM / "genome" / "{method}" / f"{LIBRARY}.log",
+        COVERM / "genome" / f"{LIBRARY}.log",
     benchmark:
-        COVERM / "genome" / "{method}" / "benchmark" / f"{LIBRARY}.tsv"
+        COVERM / "genome" / "benchmark" / f"{LIBRARY}.tsv"
     params:
         settings=params["quantify"]["coverm"]["genome"],
+        methods=coverm_methods("genome"),
+        filters=coverm_filters("genome"),
     shell:
         """
         exec 2> {log}
-        debug "library={wildcards.sample_id}.{wildcards.library_id} method={wildcards.method} separator={params.settings[separator]} min_covered_fraction={params.settings[min_covered_fraction]}"
+        debug "library={wildcards.sample_id}.{wildcards.library_id} methods={params.methods} separator={params.settings[separator]} min_covered_fraction={params.settings[min_covered_fraction]} filters={params.filters}"
 
         # The separator splits a contig id into genome and contig
         samtools view -1 -F 4 -T {input.catalogue} {input.alignment} \
-            | coverm genome -b /dev/stdin -m {wildcards.method} -s {params.settings[separator]} \
-                --min-covered-fraction {params.settings[min_covered_fraction]} \
+            | coverm genome -b /dev/stdin -m {params.methods} -s {params.settings[separator]} \
+                --min-covered-fraction {params.settings[min_covered_fraction]} {params.filters} \
             > {output}
         """
 
 
 rule quantify__coverm__genome_aggregate:
-    """Join the genome-level tables of all libraries for one method"""
+    """The genome-level values of one method for all libraries: a row per MAG, a column per library"""
     input:
         coverm_library_tables("genome"),
     output:
@@ -50,6 +56,7 @@ rule quantify__coverm__genome_aggregate:
         docker["quantify"]
     params:
         script_folder=SCRIPT_FOLDER,
+        methods=",".join(coverm_methods("genome")),
     threads: esc("cpus", "quantify__coverm__genome_aggregate")
     resources:
         runtime=esc("runtime", "quantify__coverm__genome_aggregate"),
@@ -62,28 +69,25 @@ rule quantify__coverm__genome_aggregate:
         """
         exec > {log} 2>&1
         debug "method={wildcards.method} output={output}"
-        Rscript --vanilla {params.script_folder}/coverm_wide_table.R {COVERM}/genome/{wildcards.method} {output}
+        Rscript --vanilla {params.script_folder}/coverm_wide_table.R {output} {wildcards.method} {params.methods} {input}
         """
 
 
 rule quantify__coverm__genome:
     """Run genome-level CoverM for every configured method"""
     input:
-        expand(
-            COVERM / "genome.{method}.tsv",
-            method=params["quantify"]["coverm"]["genome"]["methods"],
-        ),
+        expand(COVERM / "genome.{method}.tsv", method=coverm_methods("genome")),
 
 
 rule quantify__coverm__contig_one:
-    """CoverM values of the catalogue's contigs in one library, for one method"""
+    """CoverM values of the catalogue's contigs in one library: one table with a column per method"""
     input:
         alignment=MAG_CRAM,
         index=MAG_CRAI,
         catalogue=MAG_CATALOGUE,
         fai=MAG_CATALOGUE_FAI,
     output:
-        COVERM / "contig" / "{method}" / f"{LIBRARY}.tsv",
+        COVERM / "contig" / f"{LIBRARY}.tsv",
     container:
         docker["quantify"]
     threads: esc("cpus", "quantify__coverm__contig_one")
@@ -95,21 +99,24 @@ rule quantify__coverm__contig_one:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'quantify__coverm__contig_one')['nvme']}",
         attempt=esc("attempt", "quantify__coverm__contig_one"),
     log:
-        COVERM / "contig" / "{method}" / f"{LIBRARY}.log",
+        COVERM / "contig" / f"{LIBRARY}.log",
     benchmark:
-        COVERM / "contig" / "{method}" / "benchmark" / f"{LIBRARY}.tsv"
+        COVERM / "contig" / "benchmark" / f"{LIBRARY}.tsv"
+    params:
+        methods=coverm_methods("contig"),
+        filters=coverm_filters("contig"),
     shell:
         """
         exec 2> {log}
-        debug "library={wildcards.sample_id}.{wildcards.library_id} method={wildcards.method}"
+        debug "library={wildcards.sample_id}.{wildcards.library_id} methods={params.methods} filters={params.filters}"
         samtools view -1 -F 4 -T {input.catalogue} {input.alignment} \
-            | coverm contig -b /dev/stdin -m {wildcards.method} --proper-pairs-only \
+            | coverm contig -b /dev/stdin -m {params.methods} {params.filters} \
             > {output}
         """
 
 
 rule quantify__coverm__contig_aggregate:
-    """Join the contig-level tables of all libraries for one method"""
+    """The contig-level values of one method for all libraries: a row per contig, a column per library"""
     input:
         coverm_library_tables("contig"),
     output:
@@ -122,6 +129,7 @@ rule quantify__coverm__contig_aggregate:
         docker["quantify"]
     params:
         script_folder=SCRIPT_FOLDER,
+        methods=",".join(coverm_methods("contig")),
     threads: esc("cpus", "quantify__coverm__contig_aggregate")
     resources:
         runtime=esc("runtime", "quantify__coverm__contig_aggregate"),
@@ -134,17 +142,14 @@ rule quantify__coverm__contig_aggregate:
         """
         exec > {log} 2>&1
         debug "method={wildcards.method} output={output}"
-        Rscript --vanilla {params.script_folder}/coverm_wide_table.R {COVERM}/contig/{wildcards.method} {output}
+        Rscript --vanilla {params.script_folder}/coverm_wide_table.R {output} {wildcards.method} {params.methods} {input}
         """
 
 
 rule quantify__coverm__contig:
     """Run contig-level CoverM for every configured method"""
     input:
-        expand(
-            COVERM / "contig.{method}.tsv",
-            method=params["quantify"]["coverm"]["contig"]["methods"],
-        ),
+        expand(COVERM / "contig.{method}.tsv", method=coverm_methods("contig")),
 
 
 rule quantify__coverm:

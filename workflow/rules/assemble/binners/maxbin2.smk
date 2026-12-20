@@ -21,6 +21,7 @@ rule assemble__maxbin2__run:
         attempt=esc("attempt", "assemble__maxbin2__run"),
     params:
         min_contig=params["assemble"]["maxbin"]["min_contig_len"],
+        compression=COMPRESSION,
     shell:
         """
         exec > {log} 2>&1
@@ -70,7 +71,7 @@ rule assemble__maxbin2__run:
         # The rest of the pipeline expects <bin>.fa.gz, and only the bins stay
         find {output} -name "*.fasta" | while read -r bin; do
             mv "$bin" "${{bin%.fasta}}.fa"
-            pigz -9 "${{bin%.fasta}}.fa"
+            pigz -{params.compression} "${{bin%.fasta}}.fa"
         done
         rm -rf {output}/maxbin2.{{coverage,log,marker,noclass,summary,tooshort}} \
             {output}/maxbin2.marker_of_each_bin.tar.gz

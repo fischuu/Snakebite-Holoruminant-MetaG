@@ -23,6 +23,21 @@ your hpc (like queue names).
 
 Please, check also the escalation.yaml file, which organises the escalation levels for all rules.
 
+Further settings of this file:
+
+| Setting | What it does |
+|---------|--------------|
+| `features-file`, `params-file`, `docker-file`, `sample-file`, `escalation-file` | Where the other files of the configuration are, relative to the project folder. `escalation-file` is new in 0.7. A project from before has no such line, and `config/escalation.yaml` is taken then |
+| `shm_storage`, `nvme_storage`, `tmp_storage` | Where a job may put temporary files and copies of databases: memory, the local disk of the node, and a folder that every node sees |
+| `copy_dbs` | `"True"`: Kraken2, DIAMOND and eggNOG copy their database to fast storage first, if it fits. `"False"`: they read it where it is |
+| `kraken2_shm`, `diamond_shm`, `eggnog_shm` | Whether that copy may go into memory (`shm_storage`). With `"False"` it goes to the local disk |
+| `compression_level` | 1 to 9 for the compressed results (reads, assemblies, alignments, bins). 6 is the default. On 2 million read pairs, level 9 took 23 times as long as level 6 for files that were 6 % smaller, and level 1 a third of the time for files 10 % larger |
+| `result_checksums` | `"True"`: every job writes the md5 of its results, see [Usage](04-Usage.md) |
+| `assembler` | `metaspades`, `megahit`, or a name of your own for assemblies you provide, see below |
+
+`copy_dbs` and the three `_shm` switches are read however they are written (`"True"`, `true`, `yes`, `on`, `1`, and the
+same for off). For anything else, such as a typo, the pipeline stops at the start instead of counting it as off.
+
 ### Self-provided assemblies
 Starting from version 0.4.30 you can also provide already assembled genomes to the pipeline. For that,
 you can choose any other name than "metaspades" or "megahit" in the `assembler`-option. Further you
@@ -80,6 +95,15 @@ executor. If this is not possible, you can shorten here the entries to single re
 Every resource set of a rule gets one attempt, each as a new SLURM job. A rule with a single resource set isn't
 retried, and a rule that isn't listed here uses `small, medium, large`.
 
+Since version 0.7 every rule has at least two sets, so a job that fails once is tried again with more: `small, medium`,
+`medium, large`, `large, longrun, highmem_longrun` and so on. The only exception is Kraken2, which has a whole node
+already. More memory doesn't help against a time limit: `medium` and `large` have the same one, and only `longrun` and
+`highmem_longrun` have more. The report of each module compares what the jobs used with what they got, and suggests
+lines for this file.
+
+A project keeps its own copy of this file. After an update of the pipeline, compare it with the pipeline's: the start
+of a run warns about a line whose rule no longer exists, and a rule without a line gets `small, medium, large`.
+
 For test runs, it is also advisable to keep escalations on a single value to avoid wasting resources.
 
 ## config/features.yaml
@@ -100,6 +124,10 @@ against these databases. In case of kraken, we provide a small standard database
 called `refseq500`. Just comment out the ones you do not want to use. For PhyloPhlAn, `sgb` is the path of the
 database that the pipeline uses. The other entries of its list aren't used.
 
+`metaphlan4_index` names the version of the MetaPhlAn database in the folder `metaphlan4`, for example
+`mpa_vJun23_CHOCOPhlAnSGB_202403`. Leave it empty and MetaPhlAn takes the newest one it finds there. Set it when the
+folder has several versions, or when all libraries of a project have to be profiled with the same one.
+
 
 ## config/profiles/
 Here are the HPC profiles stored. The current default configuration is adjusted to CSC's system called Roihu
@@ -109,7 +137,7 @@ not rename the yaml file, it needs to be `config.yaml`.
 
 Here, set your typical default resources and check what requirements your generic slurm (or whatever executor
 you use) command has. In essence, the `cluster-generic-submit-cmd` needs to match the requirements of your
-system, e.g. the `slurm_account` option might be very specific on our system Puhti and might not be accepted
+system, e.g. the `slurm_account` option might be very specific on CSC's systems and might not be accepted
 or required on your system.
 
 
@@ -120,6 +148,21 @@ if needed the parameters to the rule and the params file.
 
 If you need additional parameters for your tool and you do not know how to include it, please open an issue
 on the GitHub page.
+
+Some settings change the numbers of an analysis. Their defaults give the numbers of the earlier versions of the
+pipeline, so an update doesn't change the results of a project that is under way. For a new project, consider these:
+
+| Setting | Default | To consider |
+|---------|---------|-------------|
+| `read_annotate: kraken2: extra` | empty | `"--confidence 0.1 --minimum-hit-groups 3"` gives fewer false species |
+| `read_annotate: diamond: names` | per database | How the summary tables read the name of a hit: `families` for names like `<protein>|<family>|<family>` (CAZy, FunGene), `whole` for all others. A new database needs a line only if its names are of the first kind |
+| `assemble: drep: completeness`, `contamination` | 50 and 50 | dRep's own defaults are 75 and 25, and the usual limit for a MAG of medium quality is 10 % contamination. With 50 and 50, poor genomes get into the catalogue |
+| `quantify: coverm: genome` and `contig`: `min_read_percent_identity`, `min_read_aligned_percent`, `proper_pairs_only` | 0, 0, and `false` for the MAGs, `true` for the contigs | With 0, a read that matches at 80 % only counts as well. 95 and 75 count only reads that match well |
+| `mag_annotate: bakta: additional_options` | `" --skip-crispr --skip-plot "` | The catalogue is a mixture of species, so `--meta` fits it better: Bakta then finds genes with its model for metagenomes |
+
+`quantify: coverm: <mode>: methods` lists the methods of CoverM. All methods of a mode are computed in one reading of
+each alignment, and each gets its own table, `results/quantify/coverm/genome.<method>.tsv` and `contig.<method>.tsv`.
+`coverage_histogram` and `metabat` can't be combined with others, so the pipeline refuses them.
 
 ## config/samples.tsv
 This file contains the sample information and is required by the pipeline. 
@@ -145,7 +188,9 @@ where we can give the
 * `reverse_adapter`, adapter sequence from the reverse read
 * `assembly_ids`, group name for the co-assembly this sample should be used in
 
-I am not sure, tbh, if currently several assembly_ids per sample are allowed, this would need to be tested.
+A sample can be in several assemblies: give their names with commas between them, such as `ERR2019410,coasm`. The
+names of samples, libraries and assemblies start with a letter or digit and have letters, digits, `_` and `-` only.
+The pipeline refuses to start otherwise. The names of the read files can stay as they are.
 You can either assign an individual `assembly_id` to each sample (e.g. the sample_id again), when you will get
 one assembly per sample, or you use the same `assembly_id` for different samples, to create a co-assembly
 across them.

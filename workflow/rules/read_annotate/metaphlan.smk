@@ -1,5 +1,8 @@
 rule read_annotate__metaphlan__run:
-    """Run metaphlan over one sample
+    """Taxonomic profile of one library with MetaPhlAn
+
+    Without `metaphlan4_index` in features.yaml, MetaPhlAn takes the newest database that it finds in the folder, so
+    the result depends on what is in the folder that day.
     """
     input:
         forward_=CLEAN_FORWARD,
@@ -24,10 +27,17 @@ rule read_annotate__metaphlan__run:
         attempt=esc("attempt", "read_annotate__metaphlan__run"),
     params:
         tmp=config["tmp_storage"],
+        # A project set up with an earlier version has no such line in its features.yaml
+        index=(
+            f"--index {features['databases']['metaphlan4_index']}"
+            if features["databases"].get("metaphlan4_index")
+            else ""
+        ),
     shell:
         """
+        exec > {log} 2>&1
         TMPDIR={params.tmp}
-        debug "threads={threads} bowtie2db={input.data} bt2_out={output.bt2_out}" 2>> {log}
+        debug "threads={threads} bowtie2db={input.data} bt2_out={output.bt2_out} index={params.index}"
 
         metaphlan {input.forward_},{input.reverse_} \
                   --bowtie2out {output.bt2_out} \
@@ -35,7 +45,7 @@ rule read_annotate__metaphlan__run:
                   --input_type fastq \
                   -o {output.mp_out} \
                   --bowtie2db {input.data} \
-        2>> {log} 1>&2
+                  {params.index}
         """
 
 
@@ -54,8 +64,6 @@ rule read_annotate__metaphlan__condense:
         METAPHLAN / "benchmark/metaphlan.tsv"
     container:
         docker["preprocess"]
-    params:
-        input_dir=METAPHLAN,
     threads: esc("cpus", "read_annotate__metaphlan__condense")
     resources:
         runtime=esc("runtime", "read_annotate__metaphlan__condense"),
@@ -66,11 +74,13 @@ rule read_annotate__metaphlan__condense:
         attempt=esc("attempt", "read_annotate__metaphlan__condense"),
     shell:
         """
-        debug "merging $(echo {input.profiled_data} | wc -w) profiled tables from {params.input_dir}" 2> {log}
-        merge_metaphlan_tables.py {input.profiled_data} > {output} 2>> {log}
+        exec 2> {log}
+        debug "merging $(echo {input.profiled_data} | wc -w) profiled tables"
+        merge_metaphlan_tables.py {input.profiled_data} > {output}
         """
 
 
 rule read_annotate__metaphlan:
+    """The MetaPhlAn profile of every library, as one table"""
     input:
         rules.read_annotate__metaphlan__condense.output,

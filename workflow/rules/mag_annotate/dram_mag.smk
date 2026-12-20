@@ -1,4 +1,4 @@
-# For now, I took the GTDBTK annotation out, as we get the taxonomic assignment also from the globlal run
+# DRAM per assembly gets no taxonomy of GTDB-Tk, as that is only made for the dereplicated genomes (mag_annotate__dram)
 
 _DRAM_ASSEMBLY = DRAMMAG / "{assembly_id}"
 _DRAM_ASSEMBLY_TABLES = _DRAM_ASSEMBLY / "annotate"
@@ -50,18 +50,10 @@ rule mag_annotate__dram_mag__annotate:
             exit 0
         fi
 
-        # DRAM spawns tRNAscan-SE internally, which does its own $TMPDIR
-        # lookup for scratch files -- on this cluster the inherited value is
-        # a SLURM per-job path that only exists on the real host /tmp, not
-        # inside the container's bind-mounted one (same root cause as the
-        # magscot/parallel and bakta/tRNAscan-SE fixes). Point it at our own
-        # guaranteed-to-exist subdirectory instead; without this, DRAM.py
-        # annotate crashes on tRNAscan-SE and this rule's own fallback below
-        # silently swallows that by touching empty output files, which then
-        # only surfaces as a confusing pandas EmptyDataError in distill.
-        sys_tmp_dir=$(mktemp -d "/tmp/dram_mag.{wildcards.assembly_id}.XXXXXX")
-        trap 'rm -rf "$sys_tmp_dir"' EXIT
-        trap 'exit 143' TERM INT
+        # DRAM starts tRNAscan-SE, which looks up $TMPDIR itself. On a cluster that can be a folder of the SLURM job
+        # that the container doesn't see, and DRAM then stops at tRNAscan-SE. So it gets a folder of this job's own,
+        # which is removed however the job ends (job_tmp is a function of shell.prefix in the Snakefile).
+        job_tmp sys_tmp_dir "/tmp/dram_mag.{wildcards.assembly_id}.XXXXXX"
         export TMPDIR="$sys_tmp_dir"
 
         echo "Hostname: $(hostname)"
@@ -80,8 +72,6 @@ rule mag_annotate__dram_mag__annotate:
                 touch "{params.tables}/$table"
             fi
         done
-
-        rm -rf "$sys_tmp_dir"
         """
 
 
@@ -93,10 +83,20 @@ rule mag_annotate__fix_dram_mag_annotations_scaffold:
         _DRAM_ASSEMBLY_TABLES / "annotations.fixed.tsv",
     log:
         DRAMMAG / "{assembly_id}_fix_annotation.log",
+    benchmark:
+        _DRAM_ASSEMBLY / "benchmark_fix_annotation.tsv"
     container:
         docker["assemble"]
     params:
         script_folder=SCRIPT_FOLDER,
+    threads: esc("cpus", "mag_annotate__fix_dram_mag_annotations_scaffold")
+    resources:
+        runtime=esc("runtime", "mag_annotate__fix_dram_mag_annotations_scaffold"),
+        mem_mb=esc("mem_mb", "mag_annotate__fix_dram_mag_annotations_scaffold"),
+        cpus_per_task=esc("cpus", "mag_annotate__fix_dram_mag_annotations_scaffold"),
+        slurm_partition=esc("partition", "mag_annotate__fix_dram_mag_annotations_scaffold"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__fix_dram_mag_annotations_scaffold')['nvme']}",
+        attempt=esc("attempt", "mag_annotate__fix_dram_mag_annotations_scaffold"),
     shell:
         """
         exec > {log} 2>&1
@@ -171,6 +171,12 @@ rule mag_annotate__dram_mag__distill:
 
 
 rule mag_annotate__dram_mags:
-    """Run DRAM over the sample-wise mags"""
+    """Run DRAM over the binned contigs of every assembly, so the bins before dereplication"""
     input:
         expand(_DRAM_ASSEMBLY / "genome_stats.tsv", assembly_id=ASSEMBLIES),
+
+
+rule mag_annotate__dram_mag:
+    """The same as mag_annotate__dram_mags, under the name that the rules of this tool have (<module>__<tool>)"""
+    input:
+        rules.mag_annotate__dram_mags.input,

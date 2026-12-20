@@ -34,13 +34,10 @@ rule mag_annotate__dram__annotate:
         debug "dram_config={params.dram_config} reference_data={input.reference_data} threads={threads}"
         rm -rf {_DRAM_TABLES}
 
-        # See mag_annotate__dram_mag__annotate: DRAM spawns tRNAscan-SE
-        # internally, which independently reads $TMPDIR for its own scratch
-        # files -- point it at a guaranteed-to-exist subdirectory instead of
-        # the inherited (container-invisible) SLURM per-job path.
-        sys_tmp_dir=$(mktemp -d "/tmp/dram.XXXXXX")
-        trap 'rm -rf "$sys_tmp_dir"' EXIT
-        trap 'exit 143' TERM INT
+        # DRAM starts tRNAscan-SE, which looks up $TMPDIR itself. On a cluster that can be a folder of the SLURM job
+        # that the container doesn't see, so it gets a folder of this job's own, which is removed however the job
+        # ends (job_tmp is a function of shell.prefix in the Snakefile).
+        job_tmp sys_tmp_dir "/tmp/dram.XXXXXX"
         export TMPDIR="$sys_tmp_dir"
 
         echo "host: $(hostname)"
@@ -58,8 +55,6 @@ rule mag_annotate__dram__annotate:
                 touch "{_DRAM_TABLES}/$table"
             fi
         done
-
-        rm -rf "$sys_tmp_dir"
         """
 
 
@@ -71,16 +66,25 @@ rule mag_annotate__fix_dram_annotations_scaffold:
         _DRAM_TABLES / "annotations.fixed.tsv",
     log:
         DRAM / "fix_annotation.log",
+    benchmark:
+        DRAM / "benchmark_fix_annotation.tsv"
     container:
         docker["assemble"]
     params:
         script_folder=SCRIPT_FOLDER,
+    threads: esc("cpus", "mag_annotate__fix_dram_annotations_scaffold")
+    resources:
+        runtime=esc("runtime", "mag_annotate__fix_dram_annotations_scaffold"),
+        mem_mb=esc("mem_mb", "mag_annotate__fix_dram_annotations_scaffold"),
+        cpus_per_task=esc("cpus", "mag_annotate__fix_dram_annotations_scaffold"),
+        slurm_partition=esc("partition", "mag_annotate__fix_dram_annotations_scaffold"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__fix_dram_annotations_scaffold')['nvme']}",
+        attempt=esc("attempt", "mag_annotate__fix_dram_annotations_scaffold"),
     shell:
         """
-        python {params.script_folder}/fix_annotations.py {input} {output} > {log} 2>&1
-
-        # The script call above truncates {log}, so this has to be logged after it.
-        debug "input={input} output={output}" 2>> {log}
+        exec > {log} 2>&1
+        debug "input={input} output={output}"
+        python {params.script_folder}/fix_annotations.py {input} {output}
         """
 
 

@@ -1,6 +1,129 @@
 # CHANGELOG
 ##############
 
+Version 0.7.*:
+-----------
+0: A revision of the whole pipeline after a review of 0.6.14: mistakes corrected, all rules written the same way,
+    nearly every rule tried again with more resources after a failure, and new settings. RELEASE_NOTES has the short
+    version for users.
+
+    Before you update a project that is under way. The commands of 74 rules changed, so Snakemake would make
+    nearly all results again, from fastp on. Start the pipeline with --rerun-triggers mtime to keep what is finished:
+    then only missing results, and results older than their inputs, are made. Four things are made even then, as
+    their files are new: CoverM's table of each library (see below), the joined tables of HUMAnN, the summary
+    tables of DIAMOND that were missing, and the table of the MAGs.
+    The names of samples, libraries and assemblies in samples.tsv start with a letter or digit and have letters,
+    digits, _ and - only. The start stops and lists the names that don't fit: a project with such names has to
+    stay with its version.
+    Your project keeps its own config/. New settings have defaults that give the numbers of 0.6, and the settings
+    that your params.yaml and .docker.yml don't have yet are taken from the pipeline's files. Your escalation.yaml
+    keeps its lines, so compare it with the pipeline's, which now tries nearly every rule a second time.
+
+    Mistakes corrected. Results differ from 0.6 only where it says so.
+    - assemble__magscot__run took every failure of MAGScoT for an assembly without bins, also a crash of R or a
+      table that MAGScoT refused, and went on with an empty result. Now only what MAGScoT itself reports (no bin
+      reaches the threshold, bins of one binner only, fewer contigs than bins, no marker genes) gives the empty
+      result with a WARNING, and anything else stops the rule. An assembly that lost its bins this way gets them now.
+    - read_annotate__humann__condense joined the gene families with cat, so the header of every library was in the
+      file and it was no table. It is made with humann_join_tables now: one line per gene family, one column per
+      library. New next to it: humann_pathabundance.tsv. The tables of pathways of each library, which HUMAnN wrote
+      all along, are declared as results.
+    - NCycProfiler (reads and contigs) and the summary of Nonpareil read every file of a folder, so a library that
+      was taken out of samples.tsv stayed in the joined tables. They get the files of the listed libraries only, and
+      NCycProfiler no longer writes DIAMOND's hits into the folder of the clean reads. On the contigs, NCyc still
+      called its helper script in the old way after the script had changed, which no dry run shows.
+    - contig_annotate__hmmer__assign ran hmmsearch with its default of 2 cores, whatever the job had. It gets the
+      cores of the job. The hits are the same.
+    - assemble__megahit__run: MEGAHIT planned with 90 % of the memory of the whole node, and not of the job, so it
+      could be killed for memory that it thought it had. It gets 90 % of the job's memory. A new attempt continues
+      in the folder of the last one only if reads and options are still the same, and starts new otherwise.
+    - contig_annotate__eggnog_merge_annotations joined the chunks in the order in which the folder listed them, with
+      the line of column names of every chunk. They are joined in the order of the proteins, with that line once.
+    - workflow/scripts/split_bins.sh (assemble__drep__split_bins) went on when a file was missing, and found the bin
+      of a contig by a loose pattern that an assembly named like x_bin_7 confused. It stops, and reads the bin from
+      the full name of the contig.
+    - Bakta writes a log of its own with the name that the rules used for theirs, and overwrote it. The logs of the
+      rules are bakta.run.log and bakta_<assembly>.run.log now, next to Bakta's own.
+    - A switch written as true without quotes, or "yes", counted as off without a word. copy_dbs, kraken2_shm,
+      diamond_shm, eggnog_shm and HUMAnN's save_disk_space are read however they are written, and anything that is
+      neither on nor off stops the start.
+    - Changing a line of Kraken2 or DIAMOND in escalation.yaml made Snakemake run them again for all libraries,
+      as the number of attempts was among their settings. It isn't any more.
+    - helpers__samtools__index_bam lost its messages. Ten rules lacked some or all of their resources and took
+      those of the profile (five helpers of samtools, the two small rules of DRAM, the merge of eggNOG, CheckM2
+      and sylph). They have them now.
+
+    A failure costs a bigger job. 86 rules had one resource set and so one attempt. Every rule has a second set now
+    (small, medium; medium, large; medium_nvme, large_nvme; large, longrun, highmem_longrun; large_nvme, highmem),
+    except Kraken2, which has a whole node already. More memory doesn't help against a time limit, and the chains
+    are a start: the reports suggest better ones from what the jobs of a real run used. The start warns about a
+    line of escalation.yaml that names no rule, or a rule without a command, and it stops with a Snakemake older
+    than 8 or one of 9.14.0 to 9.14.4, which stop every SLURM job.
+
+    Temporary files and copies of databases. Every command starts with the same shell functions now (shell.prefix
+    in the Snakefile): job_tmp makes a folder of the job's own that is removed however the job ends, and
+    stage_database copies a database to fast storage if it fits, and lets only the last attempt read it in place.
+    No rule sets a trap of its own any more. fastp, the sorting of samtools, MetaBAT2, Nonpareil, featureCounts,
+    Proteinortho, DRAM, CAMPER, Bakta, eggNOG-mapper and the prodigal of MAGScoT keep their temporary files in such
+    a folder, so a failed job leaves nothing behind in the results or in /tmp. The chunk jobs of eggNOG on the
+    contigs still share one copy of the database per node.
+
+    Faster, with the same results.
+    - CoverM reads the alignment of a library once for all methods, where it read it once per method. The tables
+      of the libraries are results/quantify/coverm/<genome or contig>/<library>.tsv with one column per method, and
+      the joined tables per method are where they were, with the same columns in the same order. The old folders
+      results/quantify/coverm/genome/<method>/ and contig/<method>/ can be deleted.
+    - New rule assemble__bowtie2__bam writes the mapped reads of a library as BAM once, as a temporary file, for
+      CONCOCT and MetaBAT2, which each converted the CRAM themselves.
+    - compression_level in config.yaml (default 6) is the level for reads, assemblies, alignments and bins, which
+      was 9 everywhere. On 2 million read pairs, level 9 took 23 times as long as level 6 for files that were 6 %
+      smaller. The files are a bit larger, their content is the same. Alignments that are only kept until the next
+      step are written with level 1.
+    - dRep gets the genomes as a list in a file, and no longer as thousands of names on the command line.
+
+    New.
+    - results/mag_annotate/summary/mags.tsv (mag_annotate__summary): one line per genome of the catalogue with
+      assembly, bin, size, contigs, N50, GC, completeness and contamination of CheckM2, the quality class (High,
+      Medium, Low by the usual limits of 90/5 and 50/10), the taxonomy of GTDB-Tk by rank, and the rRNA and tRNA
+      genes that DRAM found.
+    - Settings, all with defaults that change nothing. read_annotate: kraken2: extra for further options of Kraken2,
+      such as --confidence. databases: metaphlan4_index in features.yaml names the version of the MetaPhlAn
+      database, which was the newest one in the folder that day. read_annotate: diamond: names and
+      contig_annotate: diamond: names say how the summary tables read the names of a database (as families, or as
+      they are), so a DIAMOND database needs no R script with its name any more. The summaries are made for every
+      database now, and the target contig_annotate__diamond asks for them too.
+      quantify: coverm: <mode>: proper_pairs_only, min_read_percent_identity and min_read_aligned_percent say
+      which reads CoverM counts. With the defaults, every mapped read counts for the MAGs, also one that matches at
+      80 % only: consider 95 and 75 for a new project. escalation-file in config.yaml is the path of
+      escalation.yaml.
+    - Comments in params.yaml on choices that we would make differently in a new project and didn't change, as
+      they change results: the limits of dRep (50 and 50, where dRep's own defaults are 75 and 25), and Bakta on the
+      catalogue without --meta.
+    - The target mag_annotate__dram_mag, which docs/04-Usage.md named all along, exists: it is the same as
+      mag_annotate__dram_mags.
+    - .github/workflows/tests.yml runs the tests that need neither a container nor data on every push.
+
+    Tidied up. Logs are written in one way (exec > {log} 2>&1 as the first line). The run script stops at the
+    first failing command, quotes its paths and reads a setting with a comment behind it correctly. Removed, as
+    nothing used them: workflow/scripts/downstream_scripts/, split_fasta.sh, the PhyloPhlAn configurations in
+    config/phylophlan/, the settings proteinortho-config and phylophlan-config, two copies of reports and a rendered
+    reads.html. citations.tct is citations.bib. The project numbers and home folders in the configuration, the run
+    script, the documents and the book are placeholders, so set slurm_account in the profile and the paths in the
+    run script to yours.
+
+    Rules whose command didn't change, which therefore only run again if what they read is new: the reports, the
+    module eukaryote, the indexes of Bowtie2, prodigal on the contigs, CheckM2, GTDB-Tk, QUAST, the two distill
+    rules of DRAM, the samtools statistics of preprocess and quantify, the tables of SingleM, the marker table and
+    the joined contig table of MAGScoT, and the recompression of the hosts. All others run again without
+    --rerun-triggers mtime.
+
+    Tested with the function tests (every function, in Python and R), dry runs of all targets with both assemblers
+    in which bash read every command, and on the mini cluster with SLURM, with stand-ins for the tools:
+    tests/shell_prefix, tests/diamond_staging, tests/no_bins and tests/escalation. tests/diamond_summary and
+    tests/coverm_table check the joined tables, and the new scripts gave the same files as the old ones on the same
+    input. What the options of dRep, Bakta, CoverM, MEGAHIT and MAGScoT do was read in their source. None of the
+    changed commands has run with its real tool yet, and nothing ran on Roihu.
+
 Version 0.6.*:
 -----------
 14: The resource tables of the reports are complete. The jobs of assemble__magscot__hmmsearch were missing in the report

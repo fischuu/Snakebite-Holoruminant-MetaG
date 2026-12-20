@@ -65,21 +65,24 @@ Contig ids have the form `<assembly>:bin_<bin>@contig_<number>`, with `bin_NA` b
 ## 'quantify' module
 
 Maps all libraries against the MAG catalogue (`quantify__bowtie2`), computes CoverM tables per genome and per contig
-for the methods set in `params.yaml` (`quantify__coverm`), and adds samtools statistics (`quantify__samtools`).
+for the methods set in `params.yaml` (`quantify__coverm`), and adds samtools statistics (`quantify__samtools`). CoverM
+reads the alignment of a library once for all methods, and `params.yaml` also says which reads count
+(`proper_pairs_only`, `min_read_percent_identity`, `min_read_aligned_percent`).
 
 ## 'mag_annotate' module
 
 Annotates the MAG catalogue with QUAST, CheckM2, GTDB-Tk, DRAM, Bakta, CAMPER, eggNOG-mapper, PhyloPhlAn and
 Proteinortho. DRAM and Bakta also run per assembly on the binned contigs (`mag_annotate__dram_mags`,
-`mag_annotate__bakta_mags`), and an assembly without bins gets empty results there. The databases of GTDB-Tk, CheckM2
-and DRAM have to be installed manually first.
+`mag_annotate__bakta_mags`), and an assembly without bins gets empty results there. `mag_annotate__summary` joins size,
+quality (CheckM2), taxonomy (GTDB-Tk) and RNA genes (DRAM) of every genome into `results/mag_annotate/summary/mags.tsv`.
+The databases of GTDB-Tk, CheckM2 and DRAM have to be installed manually first.
 
 The DRAM database needs quite some resources, so best build it in an sbatch script:
 
 ```
 #!/bin/bash
 #SBATCH --job-name=create_dram_db
-#SBATCH --account=project_2009831
+#SBATCH --account=project_XXXXXXX
 #SBATCH --partition=small
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=40
@@ -122,9 +125,9 @@ The prokaryotic binning in the 'assemble' module scores bins with bacterial/arch
 so eukaryotic bins don't come out of it; use the REMAG bins for eukaryotes.
 
 # DRAM database generation
-Apptainer> DRAM-setup.py export_config > /scratch/project_2009831/Pipe_dev/my_dram_config.txt
-Apptainer> export DRAM_CONFIG_LOCATION=/scratch/project_2009831/Pipe_dev/my_dram_config.txt
-Apptainer> DRAM-setup.py prepare_databases --output_dir /scratch/project_2009831/Pipe_dev/resources/databases/dram/20230811/
+Apptainer> DRAM-setup.py export_config > /scratch/project_XXXXXXX/Pipe_dev/my_dram_config.txt
+Apptainer> export DRAM_CONFIG_LOCATION=/scratch/project_XXXXXXX/Pipe_dev/my_dram_config.txt
+Apptainer> DRAM-setup.py prepare_databases --output_dir /scratch/project_XXXXXXX/Pipe_dev/resources/databases/dram/20230811/
 
 https://github.com/WrightonLabCSU/DRAM/issues/26#issuecomment-685212290
 

@@ -45,13 +45,13 @@ grep -v '^#' {output.gtf} > {output.gtfplain}
 
 ### `contig_annotate__cut_prodigal`
 
-An assembly can contain many millions of genes, and the search with eggNOG-mapper is slow. So this step cuts the proteins into chunks, which run as separate jobs, using `workflow/scripts/cutProdigal.sh`.
+An assembly can contain many millions of genes, and the search with eggNOG-mapper is slow. So this step cuts the proteins into chunks, which run as separate jobs, using `workflow/scripts/cutProdigal.sh`. A chunk is named after the number of its first protein, with seven digits, so the names sort in the order of the proteins.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `contig_annotate: prodigal: split` | 1000000 | Size of a chunk, in proteins |
 
-You can't know how many chunks there will be before the step has run. This is why it's a **checkpoint**, the only one in the pipeline, as @sec-checkpoints explains. The functions `contig_annotate_aggregate_annotations_eggnog_search` and `contig_annotate_aggregate_assembly_eggnog_search` read the list of chunks after the checkpoint has finished.
+You can't know how many chunks there will be before the step has run. This is why it's a **checkpoint**, the only one in the pipeline, as @sec-checkpoints explains. The functions `contig_annotate_aggregate_annotations_eggnog_search` and `contig_annotate_aggregate_assembly_eggnog_search` read the list of chunks after the checkpoint has finished, through `eggnog_chunks()`, which returns them in the order of the proteins.
 
 ## eggNOG-mapper
 
@@ -79,13 +79,19 @@ This step turns the hits into annotations. It reads a big database all the time,
 
 - A **lock** file, `eggnog_data.lock` next to the copy, is taken with `flock` by each job, both to copy and to count itself in or out. The copying happens while the lock is held, so the other jobs simply wait for the lock. If the copying job dies, the system releases its lock, and the next job copies again.
 - A **done** file in the copy says that it's complete. Without it, the next job removes what's there and copies again.
-- A **counter** file, `eggnog_data.users`, says how many jobs are using the copy. A `trap` counts a job out however it ends, also when it fails or SLURM ends it with `TERM`, and the last job removes the copy.
+- A **counter** file, `eggnog_data.users`, says how many jobs are using the copy. The rule defines a function `before_exit`, which counts a job out however it ends, also when it fails or SLURM ends it with `TERM`, and the last job removes the copy. `before_exit` is called by the trap that every command of the pipeline has (@sec-pipeline-patterns). Until version 0.6 the rule set a trap of its own, which replaced that one, so the log of a failed attempt wasn't kept.
 
 Lock and counter are next to the copy, not in it, so all jobs lock the same file, also while the copy is removed. Before version 0.6.1, the lock was a folder in the copy: a job killed while copying left it there, and the other jobs on the node waited until their time limit. A job that failed was never counted out, so the copy stayed. Only a job killed with `SIGKILL` can still leave the counter too high, and then the copy remains until the node cleans it up. With `copy_dbs: "False"`, all this is skipped.
 
 ### `contig_annotate__eggnog_merge_annotations`
 
-This rule concatenates the chunks into `eggnog_output.emapper.annotations`. `contig_annotate__eggnog` is the target.
+This rule joins the chunks into `eggnog_output.emapper.annotations`, in the order of the proteins. Each chunk starts with the line that names the columns (`#query ...`), and only the first of them is kept:
+
+```bash
+awk 'FNR == 1 && /^#query/ {{ if (named++) next }} {{ print }}' {input} > {output}
+```
+
+Until version 0.6 the chunks were joined in the order in which the folder listed them, each with its line of column names. `contig_annotate__eggnog` is the target.
 
 ### `contig_annotate__eggnog7__run`
 
@@ -103,6 +109,7 @@ featureCounts can't read CRAM, so with `out_type: cram` this rule makes a tempor
 featureCounts -p -T {threads} -F GFF3 \
               -a {input.gtf} -o {output.file} \
               -t CDS -g ID \
+              --tmpDir "$work" \
               {input.bam}
 ```
 
@@ -118,16 +125,18 @@ The same tool as in @sec-module-mag-annotate, here on the proteins from Prodigal
 
 This rule uses `diamond blastp` to compare proteins with each database in `diamond_contig_protein` in `features.yaml`, and it stages them in the same way as the rule for the reads, which @sec-module-read-annotate describes. `contig_annotate__diamond` is the target.
 
-The rule `contig_annotate__diamond__summarise` exists, but the target doesn't ask for its output. So it only runs if you request its output files by name. It also needs an R script for your database, and at the moment there are scripts for `cazy`, `funcgenes` and `kegg`, but none for the default `hyddb`.
+The rule `contig_annotate__diamond__summarise` makes the two summary tables of each database, `summary_a.tsv` and `summary_b.tsv`, with the same script as for the reads, `workflow/scripts/R/diamond_summary.R`. How it reads the names of the hits is a setting, `contig_annotate: diamond: names` in `params.yaml`, as @sec-module-read-annotate explains. Until version 0.6 the target didn't ask for these tables, and a database needed an R script with its name.
 
 ### `contig_annotate__hmmer__assign`
 
 ```bash
 hmmsearch -o {output.out} -A {output.aln} \
     --tblout {output.tblout} --domtblout {output.domtblout} --pfamtblout {output.pfam} \
-    --acc --domT {params.domt} \
+    --acc --domT {params.domt} --cpu {threads} \
     {input.database} {input.fa}
 ```
+
+Without `--cpu`, hmmsearch uses 2 cores, whatever the job has. Until version 0.6 the rule didn't pass it.
 
 This searches the proteins with the profiles in the entry `hmmer` of `features.yaml`. By default, these are the three classes of hydrogenases. `--domT` is a minimum score, and it has a value for each database:
 
@@ -144,7 +153,7 @@ If you add your own profiles, set a score for them that makes sense, as 10.0 is 
 
 ### nCycDB
 
-`contig_annotate__ncyc__prepare_input` links the proteins into one folder and writes a sample sheet. `contig_annotate__ncyc__run` runs the Perl script `NCycProfiler.PL`. These are the same steps as for the reads, this time with `-s prot`. `contig_annotate__ncyc` is the target, and it's only part of `contig_annotate_extra`.
+`contig_annotate__ncyc__prepare_input` counts the proteins of each assembly and writes the table that the Perl script wants. `contig_annotate__ncyc__run` links the protein files into a folder of the job's own and runs the Perl script `NCycProfiler.PL` there, as it takes every file of a folder and writes DIAMOND's hits next to them. These are the same steps as for the reads, this time with `-s prot`. `contig_annotate__ncyc` is the target, and it's only part of `contig_annotate_extra`.
 
 ## What you get
 

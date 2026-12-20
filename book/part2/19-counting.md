@@ -41,12 +41,14 @@ The rules are in @sec-module-quantify. `samtools view` first turns CRAM into BAM
 
 ```bash
 samtools view -1 -F 4 -T {input.catalogue} {input.alignment} \
-    | coverm genome -b /dev/stdin -m {wildcards.method} -s {params.settings[separator]} \
-        --min-covered-fraction {params.settings[min_covered_fraction]} \
+    | coverm genome -b /dev/stdin -m {params.methods} -s {params.settings[separator]} \
+        --min-covered-fraction {params.settings[min_covered_fraction]} {params.filters} \
     > {output}
 ```
 
-Each method runs as its own job, per library, and `workflow/scripts/coverm_wide_table.R` then joins them into one table. The default methods are `count`, `covered_bases`, `length` and `tpm`.
+`-m` takes several methods, and CoverM computes them in one reading of the alignment. So there is one job per library, whose table has one column per method, and `workflow/scripts/coverm_wide_table.R` then makes one table per method with the libraries as columns. The default methods are `count`, `covered_bases`, `length` and `tpm`. Two methods can't be combined with others, `coverage_histogram` and `metabat`, and the pipeline refuses them.
+
+**Which reads count.** Without further options, CoverM counts every alignment that it is given. `--min-read-percent-identity` and `--min-read-aligned-percent` leave out reads that match poorly, and `--proper-pairs-only` reads whose mate doesn't map as expected. The pipeline has settings for all three (@sec-module-quantify), and their defaults leave the first two off.
 
 **Note that `min_covered_fraction` is 0 here**, so even a genome with a single read gets a value. You'll want to filter these yourself, using `covered_bases` divided by `length`.
 
@@ -109,8 +111,11 @@ The rule `contig_annotate__featurecounts__run` counts per library and assembly, 
 featureCounts -p -T {threads} -F GFF3 \
               -a {input.gtf} -o {output.file} \
               -t CDS -g ID \
+              --tmpDir "$work" \
               {input.bam}
 ```
+
+`-p` counts read pairs in version 2.0.1, which is the one in the image. From 2.0.2 on, featureCounts wants `--countReadPairs` for that, and `-p` alone counts single reads. So these options have to change together with the image. featureCounts writes its temporary files next to its output by default. `--tmpDir` sends them to a folder of the job's own, so a failed attempt doesn't leave them among the counts.
 
 The file with the positions comes from Prodigal, which marks genes as `CDS` and gives each an `ID` like `1_5`, the fifth gene on the first contig in the file. So the names in this table differ from the names in the protein file. Each gene's ID is built from the position of the contig in the file. To join the tables, use the contig and the gene number.
 

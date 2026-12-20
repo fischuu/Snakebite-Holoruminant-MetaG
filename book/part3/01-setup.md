@@ -37,7 +37,7 @@ They are the same for every project, so download them once and link them:
 
 ```bash
 cd $PROJECTFOLDER
-ln -s /scratch/project_2009831/RESOURCES/resources .
+ln -s /scratch/project_XXXXXXX/RESOURCES/resources .
 ```
 
 The link must point to a place that the containers can see, which @sec-containers explains. If the target isn't bound into the container, the tools
@@ -201,12 +201,25 @@ eukaryote__tiara__run: medium, large
 @sec-pipeline-patterns explains the mechanism. In short: each set gets one attempt, each attempt is a new SLURM job, and a rule that isn't listed gets
 `small, medium, large`.
 
-Most rules have only one set, 93 of the 98 lines at the moment. A rule like this isn't retried: if it runs out of memory, the pipeline stops and you have
-to act. To let a rule escalate, add a second set to its line:
+Since version 0.7, every rule has at least two sets, so a job that runs out of memory comes back as a bigger job without you:
+
+| The rule starts with | and goes on with |
+|----------------------|------------------|
+| `small` | `medium` |
+| `medium` | `large` |
+| `medium_nvme` | `large_nvme` |
+| `large` | `longrun`, then `highmem_longrun` |
+| `large_nvme` | `highmem` |
+
+The only exception is Kraken2, which has a whole node already. More memory doesn't help against a time limit: `medium` and `large` have the same one, and only `longrun` and `highmem_longrun` have more. These chains are a start. The report of each module compares what the jobs used with what they got, and suggests lines for this file.
+
+A project keeps its own copy of this file, also after an update of the pipeline. So a project that was set up before 0.7 still has the single sets, and you add the second set to a line yourself:
 
 ```
 assemble__concoct__run: large, highmem
 ```
+
+The start of a run warns about a line that names no rule, for example after a typo. Such a line does nothing, and the rule that was meant gets `small, medium, large`.
 
 There are two things to look out for. A failure that has nothing to do with resources, such as a wrong path, fails on every set, and you wait for every
 attempt. And while you are testing, a single small set saves a lot of waiting.
@@ -299,7 +312,7 @@ default-resources:
     mem_mb: 16000
     cpus_per_task: 1
     slurm_partition: "small"
-    slurm_account: "project_2010176"
+    slurm_account: "project_XXXXXXX"
 ```
 
 `slurm_account` is the project that pays for the jobs, so change it to yours. On a system where local disk has to be requested, add `gres` here, and set `nvme` in the resource sets accordingly.

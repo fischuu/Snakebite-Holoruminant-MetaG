@@ -35,11 +35,10 @@ rule assemble__magscot__prodigal:
         # which the container cannot see, because its /tmp is bind-mounted to the project's tmp/
         # folder (see --singularity-args in the run script). So use an own folder in the
         # container's /tmp, unique per job as that folder is shared by all running jobs (mktemp
-        # makes a new, unique one), and removed however the job ends.
-        TMPDIR=$(mktemp -d "/tmp/magscot_prodigal.{wildcards.assembly_id}.XXXXXX")
+        # makes a new, unique one), and removed however the job ends (job_tmp is a function of shell.prefix in the
+        # Snakefile, which also keeps the log of a failed attempt).
+        job_tmp TMPDIR "/tmp/magscot_prodigal.{wildcards.assembly_id}.XXXXXX"
         export TMPDIR
-        trap 'rm -rf "$TMPDIR"' EXIT
-        trap 'exit 143' TERM INT
         debug "TMPDIR=$TMPDIR"
 
         zcat {input} \
@@ -47,7 +46,6 @@ rule assemble__magscot__prodigal:
                 prodigal -p meta -a /dev/stdout -d /dev/null -o /dev/null \
             > {output}
 
-        rm -rf "$TMPDIR"
         mv "$try_log" {log}
         """
 
@@ -67,6 +65,8 @@ rule assemble__magscot__hmmsearch:
         marker_set="pfam|tigr",
     container:
         docker["assemble"]
+    params:
+        compression=COMPRESSION,
     threads: esc("cpus", "assemble__magscot__hmmsearch")
     resources:
         runtime=esc("runtime", "assemble__magscot__hmmsearch"),
@@ -83,7 +83,7 @@ rule assemble__magscot__hmmsearch:
 
         hmmsearch -o /dev/null --tblout "${{hits%.gz}}" --noali --notextw --cut_nc --cpu {threads} \
             {input.hmm} {input.proteins}
-        pigz -9 -f -p {threads} "${{hits%.gz}}"
+        pigz -{params.compression} -f -p {threads} "${{hits%.gz}}"
         """
 
 
@@ -167,8 +167,11 @@ rule assemble__magscot__merge_contig_to_bin:
 rule assemble__magscot__run:
     """Score and refine the bins of one assembly with MAGScoT
 
-    A poor assembly can leave MAGScoT without any viable bin, which it reports by failing. That is
-    no reason to stop the pipeline, so the rule carries on with empty tables in that case.
+    A poor assembly can leave MAGScoT with nothing to refine. That is no reason to stop the pipeline, so the rule
+    then goes on with empty tables, and a WARNING in the log says which case it was: no bin of any binner, no marker
+    gene in the assembly, fewer contigs in bins than bins, bins of one binner only (MAGScoT then only scores them), or
+    no bin with a score at the threshold. MAGScoT ends normally in all of them. If it ends with an error, something
+    else is wrong, and the rule fails.
     """
     input:
         contigs_to_bin=_MAGSCOT_RUN / "contigs_to_bin.tsv",
@@ -208,10 +211,36 @@ rule assemble__magscot__run:
             exit 0
         fi
 
+        if [ ! -s {input.markers} ]; then
+            echo "WARNING: no marker gene of MAGScoT was found in this assembly, so its bins can't be scored, and it has no bins"
+            touch {output}
+            exit 0
+        fi
+
+        status=0
         Rscript --vanilla {params.script_folder}/MAGScoT/MAGScoT.R -i {input.contigs_to_bin} \
             --hmm {input.markers} -o {params.prefix} -t {params.settings[threshold]} \
-            {params.settings[extra]} \
-            || echo "MAGScoT failed, most likely no viable bins: continuing without bins"
+            {params.settings[extra]} || status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "MAGScoT failed (exit code $status). Its messages are above. An assembly without good bins doesn't end"
+            echo "this way. If it stopped in a round of bin merging, set assemble: magscot: extra to \"--n_iter=1\" in"
+            echo "the params file."
+            exit 1
+        fi
+
+        # MAGScoT ends normally and without its refined tables when it has nothing to refine
+        if [ ! -s {params.prefix}.refined.contig_to_bin.out ]; then
+            if grep -q "smaller than in the column 'Bin ID'" {log}; then
+                echo "WARNING: this assembly has fewer contigs in bins than bins, which MAGScoT doesn't refine, so it has no bins"
+            elif grep -q "Aborting execution" {log}; then
+                echo "MAGScoT didn't accept its input. Its message is above."
+                exit 1
+            elif grep -q "Only output from one binning" {log}; then
+                echo "WARNING: only one binner found bins in this assembly. MAGScoT then scores them and refines nothing, so this assembly has no bins"
+            else
+                echo "WARNING: MAGScoT found no bin with a score of {params.settings[threshold]} or more, so this assembly has no bins"
+            fi
+        fi
 
         touch {output}
         """
@@ -241,12 +270,13 @@ rule assemble__magscot__label_contigs:
         attempt=esc("attempt", "assemble__magscot__label_contigs"),
     params:
         script_folder=SCRIPT_FOLDER,
+        compression=COMPRESSION,
     shell:
         """
         exec 2> {log}
         debug "assembly_id={wildcards.assembly_id} refined={input.refined} binned_contigs={output.binned_contigs}"
         python {params.script_folder}/label_binned_contigs.py {input.refined} {output.table} <(zcat {input.contigs}) \
-            | pigz -9 > {output.binned_contigs}
+            | pigz -{params.compression} > {output.binned_contigs}
         """
 
 

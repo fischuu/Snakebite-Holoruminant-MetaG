@@ -48,6 +48,7 @@ rule preprocess__bowtie2__map:
         sort_memory=params["preprocess"]["bowtie2"]["samtools"]["mem_per_thread"],
         rg_id=compose_rg_id,
         rg_extra=compose_rg_extra,
+        compression=COMPRESSION_TEMP,
     container:
         docker["bowtie2"]
     threads: esc("cpus", "preprocess__bowtie2__map")
@@ -70,7 +71,7 @@ rule preprocess__bowtie2__map:
         debug "forward={input.forward_} reverse={input.reverse_} cram={output.cram}"
         bowtie2 --threads {threads} --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
                 -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
-            | samtools sort -@ {threads} -m {params.sort_memory} -l 9 -M --reference {input.genome} \
+            | samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -M --reference {input.genome} \
                 -o {output.cram} -
 
         samtools idxstats {output.cram} | awk '{{print $1, $3}}' > {output.counts}
@@ -95,7 +96,7 @@ rule preprocess__bowtie2__extract_nonhost__run:
     container:
         docker["bowtie2"]
     params:
-        sort_tmpdir=lambda wc: f"./samtools_sort_tmp/{wc.sample_id}.{wc.library_id}",
+        compression=COMPRESSION,
     threads: esc("cpus", "preprocess__bowtie2__extract_nonhost__run")
     resources:
         runtime=esc("runtime", "preprocess__bowtie2__extract_nonhost__run"),
@@ -107,22 +108,32 @@ rule preprocess__bowtie2__extract_nonhost__run:
     shell:
         """
         exec 2> {log}
-        debug "library={wildcards.sample_id}.{wildcards.library_id} genome={wildcards.genome} threads={threads} cram={input.cram} sort_tmpdir={params.sort_tmpdir}"
-        mkdir -p {params.sort_tmpdir}
+        debug "library={wildcards.sample_id}.{wildcards.library_id} genome={wildcards.genome} threads={threads} cram={input.cram}"
+
+        # The pieces that samtools sort writes while it works, in a folder of this job's own next to the output,
+        # removed however the job ends (job_tmp is a function of shell.prefix in the Snakefile)
+        job_tmp sort_tmp "$(dirname {output.forward_})/{wildcards.sample_id}.{wildcards.library_id}.sort.XXXXXX"
 
         # -f 12: read unmapped and mate unmapped. samtools fastq needs the pairs sorted by name, and
         # compresses by itself because the names end in .gz. Don't write through ">(pigz ...)": Bash
         # doesn't wait for that, so the job can end before the file is complete.
         samtools view -u -f 12 -T {input.genome} {input.cram} \
-            | samtools sort -n -l 0 -m 500M -@ {threads} -T {params.sort_tmpdir} \
-            | samtools fastq -N -0 /dev/null -c 9 -@ {threads} \
+            | samtools sort -n -l 0 -m 500M -@ {threads} -T "$sort_tmp/sort" \
+            | samtools fastq -N -0 /dev/null -c {params.compression} -@ {threads} \
                 -1 {output.forward_} \
                 -2 {output.reverse_}
         """
 
 
 rule preprocess__store_final_fastq:
-    """Copy the fully preprocessed reads (post-decontamination, or post-fastp if no hosts) to their final path"""
+    """Copy the fully preprocessed reads (after the last host, or after fastp without hosts) to their final place
+
+    A copy and not a hard link, though a link would take no time and no space: after a job, Snakemake sets the time
+    of its outputs to now, and with a link that is the time of the input too, as both are one file. Each rule that
+    read the input before would then be older than its input, and run again at the next start (FastQC, and without
+    hosts Kraken2). With both files in one job, the job itself fails for that reason ("Output ... has older
+    modification time than input ...").
+    """
     input:
         forward_=reads_after_last_host(1),
         reverse_=reads_after_last_host(2),
@@ -145,6 +156,8 @@ rule preprocess__store_final_fastq:
         attempt=esc("attempt", "preprocess__store_final_fastq"),
     shell:
         """
+        exec > {log} 2>&1
+        debug "library={wildcards.sample_id}.{wildcards.library_id} forward={input.forward_} reverse={input.reverse_}"
         cp {input.forward_} {output.forward_}
         cp {input.reverse_} {output.reverse_}
         """

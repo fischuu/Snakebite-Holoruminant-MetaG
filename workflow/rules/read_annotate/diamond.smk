@@ -1,5 +1,10 @@
 rule read_annotate__diamond__assign:
-    """Run Diamond with SHM/NVME staging if possible."""
+    """Compare the reads of one library with a protein database (DIAMOND blastx), forward and reverse reads apart
+
+    The database is copied to fast storage on the node if there is room (/dev/shm, else the local disk). Without
+    room, the job stops and comes back with the next resource set, and only the last attempt reads the database
+    where it is.
+    """
     input:
         forwards=CLEAN_FORWARD,
         reverses=CLEAN_REVERSE,
@@ -18,143 +23,66 @@ rule read_annotate__diamond__assign:
         cpus_per_task=esc("cpus", "read_annotate__diamond__assign"),
         slurm_partition=esc("partition", "read_annotate__diamond__assign"),
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__diamond__assign')['nvme']}",
-        attempt=lambda wildcards, attempt: attempt,
+        attempt=esc("attempt", "read_annotate__diamond__assign"),
+        # Among the resources and not the params, as a changed param makes Snakemake run a finished job again
+        max_attempt=len(get_escalation_order("read_annotate__diamond__assign")),
     params:
         max_target_seqs=params["read_annotate"]["diamond"]["max-target-seqs"],
-        max_attempt=len(get_escalation_order("read_annotate__diamond__assign")),
-        in_folder=FASTP,
-        out_folder=lambda w: DIAMOND / w.diamond_db,
-        run_in_shm=config["diamond_shm"],
-        copy_dbs=config["copy_dbs"],
-        diamond_shm=DIAMONDSHM,
-        diamond_nvme=DIAMONDNVME,
-        diamond_db_shm=lambda w: os.path.join(DIAMONDSHM, w.diamond_db),
-        diamond_path=lambda w: os.path.basename(
-            features["databases"]["diamond"][w.diamond_db]
-        ),
-        diamond_db_nvme=lambda w: os.path.join(DIAMONDNVME, w.diamond_db),
+        run_in_shm=switch(config["diamond_shm"], "diamond_shm"),
+        copy_dbs=switch(config["copy_dbs"], "copy_dbs"),
+        fast_storage=FAST_STORAGE,
+        local_storage=LOCAL_STORAGE,
     container:
         docker["mag_annotate"]
     shell:
-        r"""
-        set +u
+        """
+        try_log={log}.try{resources.attempt}
+        exec > "$try_log" 2>&1
+        debug "threads={threads} run_in_shm={params.run_in_shm} copy_dbs={params.copy_dbs} forwards={input.forwards} out_R1={output.out_R1} out_R2={output.out_R2}"
 
-        echo "Starting Diamond rule attempt {resources.attempt}" > {log}
-        debug "threads={threads}, out_folder={params.out_folder}, run_in_shm={params.run_in_shm}, copy_dbs={params.copy_dbs}" 2>> {log}
-        mkdir --parents {params.out_folder} 2>> {log} 1>&2
-
-        # Set the bash variables, based on the snakemake input
-        DB_SRC="{input.database}"
-        SHM="{params.diamond_shm}"
-        NVME="{params.diamond_nvme}"
-        DB_SHM="{params.diamond_db_shm}"
-        DB_NVME="{params.diamond_db_nvme}"
-
-        # Disable /dev/shm if config says so
+        fast="{params.fast_storage}"
         if [ "{params.run_in_shm}" != "True" ]; then
-            echo "Config disables /dev/shm use for this rule" 2>> {log} 1>&2
-            SHM=""
-            DB_SHM=""
+            echo "diamond_shm is off, so the database isn't copied to $fast"
+            fast=""
         fi
 
-        # Set missing variables to empty sets ""
-        : "${{DB_SRC:=}}"
-        : "${{DB_SHM:=}}"
-        : "${{DB_NVME:=}}"
-        : "${{SHM:=}}"
-        : "${{NVME:=}}"
-
-        set -u
-
-        # However the job ends (success, error, or TERM from SLURM), remove this job's staged
-        # DB copy, also when it was staged to NVMe/$TMPDIR rather than /dev/shm.
-        STAGED=""
-        trap 'if [ -n "$STAGED" ]; then rm -rf "$STAGED"; fi' EXIT
-        trap 'exit 143' TERM INT
-
-        echo "DB_SRC: $DB_SRC, COPY_DBS: {params.copy_dbs}" 2>> {log} 1>&2
-        debug "SHM=$SHM NVME=$NVME DB_SHM=$DB_SHM DB_NVME=$DB_NVME" 2>> {log}
-
-        DB_DST="$DB_SRC"
-        if [ {params.copy_dbs} = "True" ]; then
-        
-            DB_SIZE=$(du -sb $DB_SRC | cut -f1)
-            SHM_AVAIL=$(timeout 10s df --output=avail -B1 "$SHM" 2>/dev/null | tail -1 || echo 0)
-            NVME_AVAIL=$(timeout 10s df --output=avail -B1 "$NVME" 2>/dev/null | tail -1 || echo 0)
-
-            echo "DB_SIZE: $DB_SIZE, SHM_AVAIL: $SHM_AVAIL, NVME_AVAIL: $NVME_AVAIL" 2>> {log} 1>&2
-
-            # Staging tier chosen by comparing the DB file size against available
-            # space, biggest/fastest tier first; falls through to running in place
-            # from DB_SRC only on the final escalation attempt (see `max_attempt` above).
-            NEED_COPY="true"
-            if [ "$DB_SIZE" -lt "$SHM_AVAIL" ]; then
-                DB_DST="$DB_SHM"
-                echo "Set DB_DST to $DB_DST (SHM)" 2>> {log} 1>&2
-            elif [ "$DB_SIZE" -lt "$NVME_AVAIL" ]; then
-                DB_DST="$DB_NVME"
-                echo "Set DB_DST to $DB_DST (NVME)" 2>> {log} 1>&2
-            else
-                if [ {resources.attempt} -eq {params.max_attempt} ]; then
-                    DB_DST="$DB_SRC"
-                    NEED_COPY="false"
-                    echo "Not enough space, use DB_SRC" 2>> {log} 1>&2
-                else
-                    echo "DB too large for SHM/NVME, aborting attempt {resources.attempt}" 2>> {log} 1>&2
-                    exit 1
-                fi
-            fi
-
-            if [ "$NEED_COPY" = "true" ]; then
-                # Stage into a folder of this job's own (mktemp makes a new, unique one): jobs of
-                # other samples on the same node stage the same DB at the same time, and with a
-                # shared folder they collided ("cp: cannot create regular file ...: File exists")
-                # and deleted the DB from under each other when done.
-                DB_DST=$(mktemp -d "$DB_DST.XXXXXX" 2>> {log})
-                STAGED="$DB_DST"
-                cp "$DB_SRC" "$DB_DST/" 2>> {log}
-                echo "Database copied to $DB_DST" 2>> {log} 1>&2
-
-                echo "Remove file extension from {params.diamond_path}" 2>> {log} 1>&2
-                DB="{params.diamond_path}"
-                DB_BASE="${{DB%.dmnd}}"
-
-                DB_LOC="$DB_DST/$DB_BASE"
-            else
-                DB_LOC="$DB_SRC"
-            fi
+        # stage_database is one of the functions that every command starts with (shell.prefix in the Snakefile). The copy
+        # is in a folder of this job's own, as the jobs of other libraries on the same node copy the same database at the
+        # same time. It is removed however the job ends
+        db={input.database}
+        if [ "{params.copy_dbs}" = "True" ]; then
+            stage_database db {wildcards.diamond_db} {input.database} "$fast" "{params.local_storage}" \
+                {resources.attempt} {resources.max_attempt}
         else
-            echo "Skipping DB copy - using source directly" 2>> {log} 1>&2
-            DB_LOC="$DB_SRC"
+            echo "copy_dbs is off, so the database is read where it is"
         fi
 
-        echo "Running Diamond using DB_LOC=$DB_LOC" 2>> {log} 1>&2
-        debug "forwards={input.forwards} out_R1={output.out_R1} out_R2={output.out_R2}" 2>> {log}
-
-        diamond blastx -d "$DB_LOC" -q {input.forwards} -o {output.out_R1} -p {threads} --max-target-seqs {params.max_target_seqs} 2>> {log}
-        diamond blastx -d "$DB_LOC" -q {input.reverses} -o {output.out_R2} -p {threads} --max-target-seqs {params.max_target_seqs} 2>> {log}
-        # The staged copy is removed by the EXIT trap above.
+        echo "Running DIAMOND with the database $db"
+        diamond blastx -d "$db" -q {input.forwards} -o {output.out_R1} -p {threads} --max-target-seqs {params.max_target_seqs}
+        diamond blastx -d "$db" -q {input.reverses} -o {output.out_R2} -p {threads} --max-target-seqs {params.max_target_seqs}
+        mv "$try_log" {log}
         """
 
 
 rule read_annotate__diamond__summarise:
-    """Run R script to summarise Diamond results"""
+    """One table of all libraries from the hits against one database: summary_a.tsv and summary_b.tsv
+
+    workflow/scripts/R/diamond_summary.R says what the two tables count. How it reads the names of the hits is a
+    setting for each database, `read_annotate: diamond: names` in params.yaml.
+    """
     input:
-        lambda w: [
-            DIAMOND / w.diamond_db / f"{sample_id}.{library_id}_R1.out"
-            for sample_id, library_id in SAMPLE_LIBRARY
-        ]
-        + [
-            DIAMOND / w.diamond_db / f"{sample_id}.{library_id}_R2.out"
+        hits=lambda w: [
+            DIAMOND / w.diamond_db / f"{sample_id}.{library_id}_{end}.out"
+            for end in ("R1", "R2")
             for sample_id, library_id in SAMPLE_LIBRARY
         ],
     output:
-        DIAMOND / "{diamond_db}" / "summary_a.tsv",
-        DIAMOND / "{diamond_db}" / "summary_b.tsv",
+        a=DIAMOND / "{diamond_db}" / "summary_a.tsv",
+        b=DIAMOND / "{diamond_db}" / "summary_b.tsv",
     log:
         DIAMOND / "{diamond_db}" / "read_annotate__diamond__summarise.log",
     benchmark:
-        DIAMOND / "{diamond_db}" / "benchmark_summarise.tsv"
+        DIAMOND / "benchmark/{diamond_db}.summarise.tsv"
     threads: esc("cpus", "read_annotate__diamond__summarise")
     resources:
         runtime=esc("runtime", "read_annotate__diamond__summarise"),
@@ -164,23 +92,22 @@ rule read_annotate__diamond__summarise:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__diamond__summarise')['nvme']}",
         attempt=esc("attempt", "read_annotate__diamond__summarise"),
     params:
-        script=lambda w: config["pipeline_folder"]
-        + "workflow/scripts/downstream_scripts/create_featuretable_diamond_"
-        + w.diamond_db
-        + ".R",
-        project_folder=WD,
-        database=lambda w: w.diamond_db,
-        max_target_seqs=params["read_annotate"]["diamond"]["max-target-seqs"],
+        script_folder=SCRIPT_FOLDER,
+        names=lambda w: diamond_names("read_annotate", w.diamond_db),
+        # With "max-target-seqs: 0" DIAMOND reports all hits of a read, and all of them count. Else only the best one
+        best_hit_only=str(bool(params["read_annotate"]["diamond"]["max-target-seqs"])).upper(),
     container:
         docker["r_report"]
     shell:
         """
-        R -e "project_folder <- '{params.project_folder}'; result_folder <- 'results/read_annotate/diamond/{params.database}'; max_target_seqs <- {params.max_target_seqs}; database <- '{params.database}';  source('{params.script}')" &> {log}
+        exec > {log} 2>&1
+        debug "database={wildcards.diamond_db} names={params.names} best_hit_only={params.best_hit_only}"
+        Rscript --vanilla {params.script_folder}/R/diamond_summary.R {params.names} {params.best_hit_only} \
+            {output.a} {output.b} {input.hits}
         """
 
-
 rule read_annotate__diamond:
-    """Run all Diamond steps"""
+    """The hits of every library against every DIAMOND database, and their summary tables"""
     input:
         [
             DIAMOND / diamond_db / f"{sample_id}.{library_id}_R1.out"

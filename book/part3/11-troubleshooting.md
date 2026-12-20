@@ -40,12 +40,12 @@ A state of `OUT_OF_MEMORY` or `TIMEOUT` tells you what to do next, and in these 
 
 ## Memory
 
-The most common failure. The values in `resource_sets` are starting points, and most rules have only one set, so a job that runs out of memory stops the pipeline rather than trying again with more.
+The most common failure. The values in `resource_sets` are starting points. Since version 0.7 every rule has at least two sets in `config/escalation.yaml`, so a job that runs out of memory is submitted again with more, and you only notice it in the report. A project that was set up with an earlier version keeps its own file, where most rules have one set and such a job stops the pipeline.
 
-To let a rule try again with more, extend its line in `config/escalation.yaml`:
+To let a rule try again with more, or with still more, extend its line in `config/escalation.yaml`:
 
 ```
-assemble__metaspades__run: large, highmem
+assemble__metaspades__run: large, longrun, highmem_longrun
 ```
 
 Check the memory settings given to the tools too: `samtools sort` gets a value **per thread**, in `params.yaml`, and if this multiplied by the threads is more than the job has, the job gets killed, however large the set.
@@ -116,7 +116,7 @@ Before version 0.6.1, `contig_annotate__eggnog_orthology_chunk` waited for a loc
 
 ### MAGScoT or dRep: no bins
 
-With little data, this can be a valid result. The rule of MAGScoT catches a failure and continues with empty tables, which also hides real errors. Read `results/assemble/magscot/{assembly_id}/magscot.log`. dRep can't run on no genomes, and it also can't run on a single one. With one genome, you could lower `threshold` under `assemble: magscot` in `params.yaml` to let more bins through, as @sec-tutorial does for its small data, but judge those bins with care.
+With little data, this can be a valid result. The rule of MAGScoT then writes empty tables and a `WARNING` in `results/assemble/magscot/{assembly_id}/magscot.log` that says why: no bin reaches the threshold, only one binner found bins, there are fewer contigs than bins, or no marker gene was found. Since version 0.7, anything else stops the rule: a crash of MAGScoT, or a table that it doesn't accept. Before, the rule took every failure for "no bins" and went on, which hid real errors. If an assembly of an older run has no bins and you doubt it, delete `results/assemble/magscot/{assembly_id}.fa.gz` and the folder `results/assemble/magscot/{assembly_id}/` and run `assemble` again. dRep can't run on no genomes, and it also can't run on a single one. With one genome, you could lower `threshold` under `assemble: magscot` in `params.yaml` to let more bins through, as @sec-tutorial does for its small data, but judge those bins with care.
 
 If all assemblies are affected, check the mapping rate and the Nonpareil coverage. These usually explain it.
 

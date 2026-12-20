@@ -20,10 +20,9 @@ rule helpers__samtools__index_bam:
         "benchmark/{prefix}.bam.bai.tsv"
     shell:
         """
-        echo "=== Running helpers__samtools__index_bam ===" > {log} 1>&2
-        samtools index {input} 2>> {log} 1>&2
-        echo "=== Finished helpers__samtools__index_bam ===" > {log} 1>&2
-    """
+        exec > {log} 2>&1
+        samtools index {input}
+        """
 
 
 rule helpers__samtools__index_cram:
@@ -40,12 +39,17 @@ rule helpers__samtools__index_cram:
         mem_mb=esc("mem_mb", "helpers__samtools__index_cram"),
         cpus_per_task=esc("cpus", "helpers__samtools__index_cram"),
         slurm_partition=esc("partition", "helpers__samtools__index_cram"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'helpers__samtools__index_cram')['nvme']}",
+        attempt=esc("attempt", "helpers__samtools__index_cram"),
     log:
         "{prefix}.cram.crai.log",
     benchmark:
         "benchmark/{prefix}.cram.crai.tsv"
     shell:
-        "samtools index {input} 2> {log} 1>&2"
+        """
+        exec > {log} 2>&1
+        samtools index {input}
+        """
 
 
 rule helpers__samtools__faidx_fa:
@@ -62,12 +66,17 @@ rule helpers__samtools__faidx_fa:
         mem_mb=esc("mem_mb", "helpers__samtools__faidx_fa"),
         cpus_per_task=esc("cpus", "helpers__samtools__faidx_fa"),
         slurm_partition=esc("partition", "helpers__samtools__faidx_fa"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'helpers__samtools__faidx_fa')['nvme']}",
+        attempt=esc("attempt", "helpers__samtools__faidx_fa"),
     log:
         "{prefix}.fa.fai.log",
     benchmark:
         "benchmark/{prefix}.fa.fai.tsv"
     shell:
-        "samtools faidx {input} 2> {log} 1>&2"
+        """
+        exec > {log} 2>&1
+        samtools faidx {input}
+        """
 
 
 rule helpers__samtools__faidx_fagz:
@@ -85,12 +94,17 @@ rule helpers__samtools__faidx_fagz:
         mem_mb=esc("mem_mb", "helpers__samtools__faidx_fagz"),
         cpus_per_task=esc("cpus", "helpers__samtools__faidx_fagz"),
         slurm_partition=esc("partition", "helpers__samtools__faidx_fagz"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'helpers__samtools__faidx_fagz')['nvme']}",
+        attempt=esc("attempt", "helpers__samtools__faidx_fagz"),
     log:
         "{prefix}.fa.gz.log",
     benchmark:
         "benchmark/{prefix}.fa.gz.tsv"
     shell:
-        "samtools faidx {input} 2> {log} 1>&2"
+        """
+        exec > {log} 2>&1
+        samtools faidx {input}
+        """
 
 
 rule helpers__samtools__idxstats_cram:
@@ -112,8 +126,13 @@ rule helpers__samtools__idxstats_cram:
         mem_mb=esc("mem_mb", "helpers__samtools__idxstats_cram"),
         cpus_per_task=esc("cpus", "helpers__samtools__idxstats_cram"),
         slurm_partition=esc("partition", "helpers__samtools__idxstats_cram"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'helpers__samtools__idxstats_cram')['nvme']}",
+        attempt=esc("attempt", "helpers__samtools__idxstats_cram"),
     shell:
-        "samtools idxstats {input.cram} > {output.tsv} 2> {log}"
+        """
+        exec 2> {log}
+        samtools idxstats {input.cram} > {output.tsv}
+        """
 
 
 rule helpers__samtools__flagstats_cram:
@@ -125,6 +144,8 @@ rule helpers__samtools__flagstats_cram:
         txt="{prefix}.flagstats.txt",
     log:
         "{prefix}.flagstats.log",
+    benchmark:
+        "benchmark/{prefix}.flagstats.tsv"
     container:
         docker["helpers"]
     threads: esc("cpus", "helpers__samtools__flagstats_cram")
@@ -133,5 +154,10 @@ rule helpers__samtools__flagstats_cram:
         mem_mb=esc("mem_mb", "helpers__samtools__flagstats_cram"),
         cpus_per_task=esc("cpus", "helpers__samtools__flagstats_cram"),
         slurm_partition=esc("partition", "helpers__samtools__flagstats_cram"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'helpers__samtools__flagstats_cram')['nvme']}",
+        attempt=esc("attempt", "helpers__samtools__flagstats_cram"),
     shell:
-        "samtools flagstats {input.cram} > {output.txt} 2> {log}"
+        """
+        exec 2> {log}
+        samtools flagstats {input.cram} > {output.txt}
+        """

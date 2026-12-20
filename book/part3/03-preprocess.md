@@ -54,13 +54,17 @@ The adapters come from `samples.tsv`, through the functions `get_forward_adapter
 | `preprocess: fastp: length_required` | 25 | Throw away reads that are shorter than this after trimming. Nonpareil needs at least 25 bases |
 | `preprocess: fastp: extra` | `--trim_poly_g --trim_poly_x` | Further options, here for removing tails of a single base, which two-color sequencers tend to produce |
 
-Note that fastp first writes uncompressed files. After that, the rule compresses them with `bgzip`, one by one, and tests each file:
+Note that fastp first writes uncompressed files, into a folder that only this job has. After that, the rule compresses them with `bgzip`, one by one, and tests each file:
 
 ```bash
-bgzip --compress-level 9 --threads {threads} {params.work_prefix}_${{suffix}}.fq
-mv {params.work_prefix}_${{suffix}}.fq.gz "${{dest[$suffix]}}"
+job_tmp work {params.work_prefix}.XXXXXX
+[...]
+bgzip --compress-level {params.compression} --threads {threads} "$work/$suffix.fq"
+mv "$work/$suffix.fq.gz" "${{dest[$suffix]}}"
 gzip --test "${{dest[$suffix]}}"
 ```
+
+`job_tmp` is one of the shell functions that every command of the pipeline starts with, see @sec-pipeline-patterns: it makes the folder and removes it however the job ends, so a failed job leaves no uncompressed reads behind. The level of compression is `compression_level` in `config.yaml`, 6 by default. Until version 0.6 it was 9, which took many times as long for files that were a few percent smaller.
 
 fastp can only use a limited number of threads for its own compression, and `bgzip` is faster here. Only a file that passed the test gets its final name, so if anything fails along the way, the rule fails and you don't get a broken file.
 
@@ -100,7 +104,7 @@ This rule maps one library to one host:
 ```bash
 bowtie2 --threads {threads} --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
         -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
-    | samtools sort -@ {threads} -m {params.sort_memory} -l 9 -M --reference {input.genome} \
+    | samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -M --reference {input.genome} \
         -o {output.cram} -
 samtools idxstats {output.cram} | awk '{{print $1, $3}}' > {output.counts}
 ```
@@ -111,7 +115,7 @@ The read group options `--rg-id` and `--rg` mark the reads with their library an
 
 The result in `.chr_alignment_counts.tsv` is a simple count of the reads per chromosome.
 
-The CRAM is marked `temp()` because nothing later needs it, and Snakemake removes it as soon as the rules that read it are finished.
+The CRAM is marked `temp()` because nothing later needs it, and Snakemake removes it as soon as the rules that read it are finished. For that reason it is written with the lowest level of compression, 1, whatever `compression_level` says.
 
 One option in `params.yaml` applies here:
 
@@ -129,8 +133,8 @@ This rule writes the reads that didn't map to FASTQ:
 
 ```bash
 samtools view -u -f 12 -T {input.genome} {input.cram} \
-    | samtools sort -n -l 0 -m 500M -@ {threads} -T {params.sort_tmpdir} \
-    | samtools fastq -N -0 /dev/null -c 9 -@ {threads} \
+    | samtools sort -n -l 0 -m 500M -@ {threads} -T "$sort_tmp/sort" \
+    | samtools fastq -N -0 /dev/null -c {params.compression} -@ {threads} \
         -1 {output.forward_} \
         -2 {output.reverse_}
 ```
@@ -138,8 +142,8 @@ samtools view -u -f 12 -T {input.genome} {input.cram} \
 Reading it from left to right:
 
 - `-f 12` keeps reads with both flags 4 and 8, meaning that the read and its mate are both unmapped. A pair in which only one mate maps is treated as host and removed. This is the careful choice, and it loses a few real microbial reads.
-- `samtools sort -n` sorts by name, because `samtools fastq` needs the two mates next to each other.
-- `samtools fastq` writes the two files. `-N` adds `/1` and `/2` to the names, and `-0 /dev/null` throws away reads that lack this information. It compresses them by itself, because the names end in `.gz`, and `-c 9` sets the level.
+- `samtools sort -n` sorts by name, because `samtools fastq` needs the two mates next to each other. The pieces that it writes while it works go into `$sort_tmp`, a folder of the job's own next to the output, made with `job_tmp`.
+- `samtools fastq` writes the two files. `-N` adds `/1` and `/2` to the names, and `-0 /dev/null` throws away reads that lack this information. It compresses them by itself, because the names end in `.gz`, and `-c` sets the level, from `compression_level` in `config.yaml`.
 
 Until version 0.4.69, this rule wrote through `>(pigz ...)`, and this could cut off the files, as @sec-process-substitution-trap explains. If you have clean reads from an earlier version, check them as `RELEASE_NOTES` describes.
 
@@ -148,6 +152,8 @@ These FASTQ files are temporary as well, as long as they aren't the last of the 
 ### `preprocess__store_final_fastq`
 
 This rule copies the reads at the end of the chain to the place of the clean reads. `reads_after_last_host` finds them. With no hosts, these are fastp's reads.
+
+It is a copy, and not a hard link, though a link would take no time and no space. After a job, Snakemake sets the time of its outputs to now. With a link, input and output are one file, so the input would get that time too, and every rule that had read it before would be older than its input and run again at the next start.
 
 `preprocess__bowtie2__extract_nonhost` asks for these files for all libraries, and `preprocess__bowtie2` is the target of the whole chain.
 

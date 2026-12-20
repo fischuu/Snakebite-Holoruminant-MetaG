@@ -1,5 +1,5 @@
 rule read_annotate__ncyc__prepare_input:
-    """Create sample sheet for NCycDB Perl wrapper (runs all samples at once)"""
+    """Count the reads of every file, as NCycProfiler wants a table with the number of reads of each"""
     input:
         forwards=[
             CLEAN_READS / f"{sample_id}.{library_id}_1.fq.gz"
@@ -26,24 +26,31 @@ rule read_annotate__ncyc__prepare_input:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__ncyc__prepare_input')['nvme']}",
         attempt=esc("attempt", "read_annotate__ncyc__prepare_input"),
     params:
-        folder=config["pipeline_folder"],
-        reads=CLEAN_READS,
-        outdir=NCYC / "results",
+        script_folder=SCRIPT_FOLDER,
     shell:
         """
-        echo "=== Running read_annotate__ncyc__prepare_input ===" > {log} 2>&1
-        debug "reads={params.reads} output={output}" 2>> {log}
-
-        {params.folder}/workflow/scripts/prepare_ncyc_inputs.sh {params.reads} {output} fq.gz >> {log} 2>&1
-        
-        echo "=== Finished read_annotate__ncyc__prepare_input ===" >> {log} 2>&1
+        exec > {log} 2>&1
+        debug "files=$(echo {input.forwards} {input.reverses} | wc -w) output={output}"
+        bash {params.script_folder}/prepare_ncyc_inputs.sh {output} fq.gz {input.forwards} {input.reverses}
         """
 
 
 rule read_annotate__ncyc__run:
-    """Run NCycDB Perl wrapper on all samples"""
+    """Genes of the nitrogen cycle in the reads of all libraries (NCycProfiler with DIAMOND)
+
+    NCycProfiler takes every file of a folder and writes DIAMOND's hits next to the reads first. So it gets a folder of
+    this job's own with links to the listed reads, and not the folder of the clean reads with all it holds.
+    """
     input:
-        NCYC / "ncyc_samples.tsv",
+        samples=NCYC / "ncyc_samples.tsv",
+        forwards=[
+            CLEAN_READS / f"{sample_id}.{library_id}_1.fq.gz"
+            for sample_id, library_id in SAMPLE_LIBRARY
+        ],
+        reverses=[
+            CLEAN_READS / f"{sample_id}.{library_id}_2.fq.gz"
+            for sample_id, library_id in SAMPLE_LIBRARY
+        ],
     output:
         NCYC / "ncyc_results.tsv",
     log:
@@ -61,32 +68,36 @@ rule read_annotate__ncyc__run:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__ncyc__run')['nvme']}",
         attempt=esc("attempt", "read_annotate__ncyc__run"),
     params:
-        folder=config["pipeline_folder"],
+        script_folder=SCRIPT_FOLDER,
         outdir=NCYC,
-        reads_dir=CLEAN_READS,
         faa=features["databases"]["ncyc"],
     shell:
         """
-        echo "=== Running read_annotate__ncyc__run ===" > {log} 2>&1
+        exec > {log} 2>&1
 
-        # Extract the database folder (we assume that all files are in the same ncyc folder)
-        db_faa={params.faa}
-        db_folder=$(dirname "$db_faa")
-        debug "threads={threads} reads_dir={params.reads_dir} db_faa=$db_faa db_folder=$db_folder outdir={params.outdir}" 2>> {log}
+        # The other files of the database are expected next to the .faa
+        db_folder=$(dirname {params.faa})
+        debug "threads={threads} db_faa={params.faa} db_folder=$db_folder outdir={params.outdir}"
 
-        perl {params.folder}/workflow/scripts/NCycProfiler.PL \
-                            -d {params.reads_dir} \
+        # job_tmp is one of the functions that every command starts with (shell.prefix in the Snakefile): a folder of
+        # this job's own, removed however the job ends
+        job_tmp links {params.outdir}/reads.XXXXXX
+        for reads in {input.forwards} {input.reverses}; do
+            ln -s "$(realpath "$reads")" "$links/"
+        done
+
+        perl {params.script_folder}/NCycProfiler.PL \
+                            -d "$links" \
                             -db_faa {params.faa} \
-                            -db_folder $db_folder \
+                            -db_folder "$db_folder" \
                             -m diamond -f fq.gz -s nucl \
-                            -si {input}  \
+                            -si {input.samples} \
                             -of {params.outdir} \
-                            -o {output} >> {log} 2>&1
-        
-        echo "=== Finished read_annotate__ncyc__run ===" >> {log} 2>&1
+                            -o {output}
         """
 
 
 rule read_annotate__ncyc:
+    """The table of the nitrogen cycle genes of all libraries"""
     input:
         rules.read_annotate__ncyc__run.output,

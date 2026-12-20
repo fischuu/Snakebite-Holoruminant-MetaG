@@ -69,9 +69,11 @@ metaspades.py -1 {output.pooled_forward} -2 {output.pooled_reverse} -o {params.w
     -t {threads} -m $(({resources.mem_mb} / 1024)) -k {params.settings[kmer_size]} \
     {params.settings[additional_options]}
 python {params.script_folder}/contig_ids.py {wildcards.assembly_id} {params.workdir}/contigs.fasta \
-    | bgzip -l 9 -@ {threads} > {output.contigs}
-tar -cv -I "pigz -9 -p {threads}" --remove-files -f {output.workdir_archive} {params.workdir}
+    | bgzip -l {params.compression} -@ {threads} > {output.contigs}
+tar -cv -I "pigz -{params.compression} -p {threads}" --remove-files -f {output.workdir_archive} {params.workdir}
 ```
+
+`{params.compression}` is `compression_level` of `config.yaml`, as in all rules that write compressed results.
 
 metaSPAdes takes only one library in this mode, so the rule pools the reads first, and it deletes the pooled files later, because they are `temp()`.
 
@@ -90,13 +92,18 @@ The target `assemble__metaspades` asks for all assemblies. `metaspades_slots` in
 
 ```bash
 megahit -1 {params.forwards} -2 {params.reverses} -o {params.workdir} -t {threads} \
+    --memory $(({resources.mem_mb} * 900000)) \
     --min-count {params.settings[mincount]} \
     --k-min {params.settings[kmin]} --k-max {params.settings[kmax]} --k-step {params.settings[kstep]} \
     --min-contig-len {params.settings[min_contig_len]} \
     --force --continue --verbose {params.settings[additional_options]}
 ```
 
-MEGAHIT takes several libraries directly, separated by commas, which `assembly_reads(end, separator=",")` builds. `--force` is needed because Snakemake has already created the output folder, and MEGAHIT would otherwise refuse to write there.
+MEGAHIT takes several libraries directly, separated by commas, which `assembly_reads(end, separator=",")` builds.
+
+`--memory` is in bytes, and the rule gives 90% of what the job has. Without it, MEGAHIT plans with 90% of the memory of the whole node, whatever the job got, and SLURM kills the job when it takes more than its share. Until version 0.6 the rule didn't set it.
+
+A failed attempt leaves MEGAHIT's folder behind. With `--continue`, the next attempt goes on from the last checkpoint in it, which saves days after a time limit. MEGAHIT then takes all options from that earlier attempt. So the rule writes the reads and settings that it asked for into `asked.txt` in the folder, and removes the folder at the next attempt if they are no longer the same. Without a checkpoint, MEGAHIT starts new, and `--force` lets it write into the folder that is there already.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
@@ -137,7 +144,7 @@ This rule indexes the contigs of one assembly. As in the module `preprocess`, an
 bowtie2 --threads {threads} --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
         -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
     | samtools view -b -o {output.unsorted} -
-samtools sort -@ {threads} -m {params.sort_memory} -l 9 -O {SAMTOOLS_OUTTYPE} \
+samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -O {SAMTOOLS_OUTTYPE} \
     -o {output.alignment} {output.unsorted}
 ```
 
@@ -149,6 +156,16 @@ Each library is mapped only to the assemblies it belongs to. So in a co-assembly
 | `assemble: samtools: out_type` | `cram` | Change this to `bam` if the mapping rule fails with an error about the CRAM header. Very long contig names can cause this |
 
 The target `assemble__bowtie2` asks for all mappings of all assemblies.
+
+### `assemble__bowtie2__bam`
+
+CONCOCT and MetaBAT2 need BAM files with the mapped reads only, and the mappings are CRAM by default. This rule writes that BAM once for each library and assembly:
+
+```bash
+samtools view -b -1 -F 4 -@ {threads} -o {output} {input}
+```
+
+`-F 4` leaves out the reads that didn't map, and `-1` is the fastest compression, as the file is `temp()` and goes away when both binners are done. Until version 0.6, each of the two binners made these files itself.
 
 ## Binning
 
@@ -169,7 +186,7 @@ A small or poor assembly may not allow any bin. MetaBAT2 then simply writes none
 The rule follows the steps of CONCOCT's manual:
 
 1. `cut_up_fasta.py` cuts the contigs into pieces of 10 kb, so that long contigs get more weight.
-2. `samtools view` makes a BAM file of the mapped reads, for each library, as the next step needs BAM.
+2. The BAM files of `assemble__bowtie2__bam` are linked into the working folder and indexed, as the next step needs BAM with an index.
 3. `concoct_coverage_table.py` computes the coverage of the pieces.
 4. `concoct` clusters the pieces.
 5. `merge_cutup_clustering.py` goes back from pieces to contigs.
@@ -205,7 +222,7 @@ metabat2 -i {input.contigs} -a "$depth" -o {output}/bin \
     -m {params.min_contig} -t {threads} -v
 ```
 
-MetaBAT2 uses one depth per contig and library, so it gains the most from having several samples in an assembly. The target is `assemble__metabat2`.
+MetaBAT2 uses one depth per contig and library, so it gains the most from having several samples in an assembly. It reads the BAM files of `assemble__bowtie2__bam`, and keeps its two tables in a folder of the job's own (`job_tmp`, see @sec-pipeline-patterns). The target is `assemble__metabat2`.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
@@ -228,7 +245,7 @@ zcat {input} \
 
 Prodigal itself uses one thread. `parallel` splits the FASTA stream into blocks of 1 MB at the start of a record, and it hands each to its own Prodigal. `--keep-order` keeps the result in the original order. `-p meta` is Prodigal's mode for metagenomes.
 
-The comment in the rule explains why it sets its own `TMPDIR`: GNU parallel keeps control files there, and the usual value points to a place that the container can't see.
+The comment in the rule explains why it sets its own `TMPDIR`: GNU parallel keeps control files there, and the usual value points to a place that the container can't see. The folder is made with `job_tmp`, so it is removed however the job ends.
 
 ### `assemble__magscot__hmmsearch`
 
@@ -250,16 +267,27 @@ This rule lists which contig is in which bin of which binner. It reads all bins 
 ### `assemble__magscot__run`
 
 ```bash
+status=0
 Rscript --vanilla {params.script_folder}/MAGScoT/MAGScoT.R -i {input.contigs_to_bin} \
     --hmm {input.markers} -o {params.prefix} -t {params.settings[threshold]} \
-    {params.settings[extra]} \
-    || echo "MAGScoT failed, most likely no viable bins: continuing without bins"
-touch {output}
+    {params.settings[extra]} || status=$?
+if [ "$status" -ne 0 ]; then
+    echo "MAGScoT failed (exit code $status). [...]"
+    exit 1
+fi
 ```
 
-If no binner found a bin in this assembly, the table of the previous rule is empty, and the rule doesn't start MAGScoT at all. It writes a warning and empty tables.
+A poor assembly is a result and not a problem, and one bad assembly may not stop a whole project. So the rule goes on with empty tables in the cases that can happen, and writes a line that starts with `WARNING` into its log, which says which case it was:
 
-Look at the `||`. A poor assembly can also leave MAGScoT without a viable bin, and it reports this by failing. The rule treats this as a result and not as a problem, and it continues with empty tables, so that one bad assembly doesn't stop a whole project. **This also hides real failures of MAGScoT**, so if an assembly has no bins, read this log.
+| Case | How the rule knows |
+|------|--------------------|
+| No binner found a bin | The table of the previous rule is empty. MAGScoT isn't started |
+| No marker gene was found | The marker table is empty. MAGScoT isn't started |
+| No bin reaches the threshold | MAGScoT ends without an error and without a refined table |
+| Only one binner found bins | MAGScoT says "Only output from one binning" and only scores |
+| Fewer contigs in bins than bins | MAGScoT says so and ends |
+
+MAGScoT ends with 0 in the last three cases, so the rule reads MAGScoT's messages in its own log to tell them apart. Everything else stops the rule: an error of R, and a table that MAGScoT refuses with "Aborting execution". Until version 0.6, the rule ended with `|| echo "MAGScoT failed, most likely no viable bins"`, which took every failure for an assembly without bins and hid real errors. `tests/no_bins/run_test.sh` tests all these cases with a stand-in for MAGScoT.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
@@ -283,19 +311,20 @@ Contigs without a bin are dropped here, and they don't go on to the catalogue. T
 
 ### `assemble__drep__split_bins`
 
-dRep wants one file per genome. This rule splits the contigs of all assemblies by their bin, with `workflow/scripts/split_bins.sh`. Since the assembly is part of the name, bins from different assemblies don't get mixed up.
+dRep wants one file per genome. This rule splits the contigs of all assemblies by their bin, with `workflow/scripts/split_bins.sh`. Since the assembly is part of the name, bins from different assemblies don't get mixed up. The script takes the bin from the full name of a contig (`:bin_<number>@`), and stops if a file is missing or a contig has no bin.
 
 ### `assemble__drep__run`
 
 ```bash
 rm -rf {DREP}/{{data,data_tables,dereplicated_genomes,figures,log}}
-dRep dereplicate {DREP} -g {input}/*.fa -p {threads} \
+find {input} -name '*.fa' | sort > {DREP}/genomes.txt
+dRep dereplicate {DREP} -g {DREP}/genomes.txt -p {threads} \
     -comp {params.settings[completeness]} -con {params.settings[contamination]} \
     -pa {params.settings[P_ani]} -sa {params.settings[S_ani]} -nc {params.settings[nc]} \
     {params.settings[extra]}
 ```
 
-The `rm` removes what a failed attempt may have left, because dRep won't start in such a folder. @sec-tool-drep explains the method.
+The `rm` removes what a failed attempt may have left, because dRep won't start in such a folder. The genomes are given as a list in a file, which dRep reads when `-g` has one name: thousands of file names on the command line can be more than the system allows. @sec-tool-drep explains the method.
 
 Before dRep, the rule checks that at least one assembly has a bin. Assemblies without bins are fine, but if there's no bin at all, there's nothing to dereplicate, and the rule stops with a message that says so. `quantify` and `mag_annotate` need the catalogue, while `read_annotate`, `contig_annotate` and `eukaryote` can still run on their own.
 
@@ -312,7 +341,7 @@ After dRep, the rule checks that there are genomes, and it stops with a message 
 
 With the default of `S_ani`, the catalogue holds about one genome per species. For strain-level questions, you would raise it to 0.99.
 
-Note also the permissive limits for completeness and contamination: a genome with 50% contamination is a poor one. Look at the results of CheckM2 in @sec-module-mag-annotate before using a genome.
+Note also the permissive limits for completeness and contamination: a genome with 50% contamination is a poor one, dRep's own defaults are 75 and 25, and the usual limit for a MAG of medium quality is 10% contamination. The defaults stay at 50 and 50 so that the catalogue of a project doesn't change with an update of the pipeline. For a new project, consider stricter limits, and look at `results/mag_annotate/summary/mags.tsv` in @sec-module-mag-annotate before using a genome.
 
 ### `assemble__drep__catalogue`
 

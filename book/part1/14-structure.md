@@ -178,8 +178,8 @@ That is an f-string whose value contains wildcards, which Snakemake fills in lat
 One decision shapes how you use this pipeline: **the code and the data live in separate folders**. The pipeline's code sits once in a folder such as `~/git/Snakebite-Holoruminant-MetaG`, and each project has its own folder with its config, reads and results. You start Snakemake in the project folder, and point it to the code:
 
 ```bash
-cd /scratch/project_2009831/my_project
-snakemake -s /users/fischerd/git/Snakebite-Holoruminant-MetaG/workflow/Snakefile --configfile config/config.yaml ...
+cd /scratch/project_XXXXXXX/my_project
+snakemake -s /users/yourname/git/Snakebite-Holoruminant-MetaG/workflow/Snakefile --configfile config/config.yaml ...
 ```
 
 Relative paths in rules like `results/...` and `config/...` therefore refer to the project. The run script hides this detail (@sec-pipeline-patterns). Rule files are found through the Snakefile's location, while scripts are found through the setting `pipeline_folder` in `config.yaml`, which is what `SCRIPT_FOLDER` is built from.

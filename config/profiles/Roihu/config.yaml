@@ -1,9 +1,10 @@
 executor: slurm
+# The run script gives --jobs, which wins over this number
 jobs: 5
 default-resources:
     runtime: 30
     mem_mb: 16000
     cpus_per_task: 1
     slurm_partition: "small"
-    slurm_account: "project_2010176"
+    slurm_account: "project_XXXXXXX"  # Your project at CSC, which pays for the jobs
 

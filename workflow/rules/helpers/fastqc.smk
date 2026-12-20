@@ -20,4 +20,7 @@ rule helpers__fastqc:
     benchmark:
         "{prefix}_fastqc_benchmark.tsv"
     shell:
-        "fastqc {input} > {log} 2>&1"
+        """
+        exec > {log} 2>&1
+        fastqc {input}
+        """

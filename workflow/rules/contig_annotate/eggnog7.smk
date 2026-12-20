@@ -1,7 +1,5 @@
 rule contig_annotate__eggnog7__run:
-    """
-    Run the eggnog annotator for version 7
-    """
+    """Annotate the proteins of one assembly with the eggNOG 7 database (DIAMOND, then eggnog7_annotator.sh)"""
     input:
         fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa",
     output:
@@ -10,7 +8,7 @@ rule contig_annotate__eggnog7__run:
         sample=lambda wildcards: f"{wildcards.assembly_id}",
         out=CONTIG_EGGNOG7,
         db=features["databases"]["eggnog7"],
-        folder=config["pipeline_folder"],
+        script_folder=SCRIPT_FOLDER,
     log:
         CONTIG_EGGNOG7 / "logs/{assembly_id}_eggnog.log",
     benchmark:
@@ -27,20 +25,20 @@ rule contig_annotate__eggnog7__run:
         docker["eggnog"]
     shell:
         """
-      {params.folder}/workflow/scripts/eggnog7_annotator.sh \
-      -d {params.db}_proteins.dmnd \
-      -q {input.fa} \
-      -m {params.db}_master_search_table.tsv.gz \
-      -s {params.sample} \
-      -o {params.out}/{params.sample} \
-      -p {threads} 2> {log} 1>&2
-
-      debug "assembly_id={params.sample} threads={threads} db={params.db} output={output}" 2>> {log}
-    """
+        exec > {log} 2>&1
+        debug "assembly_id={params.sample} threads={threads} db={params.db} output={output}"
+        bash {params.script_folder}/eggnog7_annotator.sh \
+            -d {params.db}_proteins.dmnd \
+            -q {input.fa} \
+            -m {params.db}_master_search_table.tsv.gz \
+            -s {params.sample} \
+            -o {params.out}/{params.sample} \
+            -p {threads}
+        """
 
 
 rule contig_annotate__eggnog7:
-    """Run eggnog on all assemblies"""
+    """Annotate the proteins of every assembly with eggNOG 7"""
     input:
         expand(
             CONTIG_EGGNOG7 / "{assembly_id}/{assembly_id}.eggnog.tsv.gz",

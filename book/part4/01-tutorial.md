@@ -35,11 +35,11 @@ cd Snakebite-Holoruminant-MetaG
 PIPELINE=$(pwd)
 
 bash tests/real_run/setup_project.sh \
-    --project /scratch/project_2009831/Snakebite_real_run \
-    --account project_2009831 \
-    --resources /scratch/project_2009831/RESOURCES/resources
+    --project /scratch/project_XXXXXXX/Snakebite_real_run \
+    --account project_XXXXXXX \
+    --resources /scratch/project_XXXXXXX/RESOURCES/resources
 
-cd /scratch/project_2009831/Snakebite_real_run
+cd /scratch/project_XXXXXXX/Snakebite_real_run
 for stage in reads reference preprocess read_annotate assemble quantify contig_annotate mag_annotate eukaryote read_annotate_extra contig_annotate_extra; do
     bash $PIPELINE/tests/real_run/run_stage.sh "$stage" || break
 done

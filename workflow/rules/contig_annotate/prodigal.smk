@@ -1,6 +1,7 @@
 rule contig_annotate__prodigal__run:
-    """
-    Predict genes from assemblies (PRODIGAL).
+    """Predict the genes of one assembly with Prodigal: proteins, and their places as GFF, with and without comments
+
+    MAGScoT predicts the same genes for itself (assemble__magscot__prodigal), on pieces of the assembly in parallel.
     """
     input:
         assembly=CONTIGS,
@@ -36,8 +37,10 @@ rule contig_annotate__prodigal__run:
 
 
 checkpoint contig_annotate__cut_prodigal:
-    """
-    Cut prodigal output into smaller contigs (BASH).
+    """Cut the proteins of one assembly into files of contig_annotate: prodigal: split proteins each, for eggNOG-mapper
+
+    How many files there are is only known when this has run, so it is a checkpoint, and the jobs of eggNOG-mapper
+    appear after it.
     """
     input:
         fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa",
@@ -46,7 +49,7 @@ checkpoint contig_annotate__cut_prodigal:
     params:
         out=lambda wildcards: CONTIG_PRODIGAL
         / f"{wildcards.assembly_id}/Chunks/prodigal.chunk",
-        folder=config["pipeline_folder"],
+        script_folder=SCRIPT_FOLDER,
         split=params["contig_annotate"]["prodigal"]["split"],
     log:
         CONTIG_PRODIGAL / "logs/{assembly_id}_cut_prodigal.log",
@@ -64,10 +67,11 @@ checkpoint contig_annotate__cut_prodigal:
         docker["mag_annotate"]
     shell:
         """
-       mkdir -p {output}
-       debug "assembly_id={wildcards.assembly_id} threads={threads} split={params.split} input={input}" 2>> {log}
-       {params.folder}/workflow/scripts/cutProdigal.sh {params.split} {params.out} {input} 2>> {log} 1>&2
-    """
+        exec > {log} 2>&1
+        debug "assembly_id={wildcards.assembly_id} threads={threads} split={params.split} input={input}"
+        mkdir -p {output}
+        bash {params.script_folder}/cutProdigal.sh {params.split} {params.out} {input}
+        """
 
 
 rule contig_annotate__prodigal:

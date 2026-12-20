@@ -38,9 +38,9 @@ used at CSC's Puhti system, where this pipeline was developed:
 
 | Area | Example path | Meant for | Typical limits |
 |------|--------------|-----------|----------------|
-| Home | `/users/fischerd` | Settings, small scripts | Small and backed up |
-| Project application folder | `/projappl/project_2009831` | Installed software, containers | Moderate |
-| Scratch | `/scratch/project_2009831` | Data and results of running projects | Large, old files may be removed |
+| Home | `/users/yourname` | Settings, small scripts | Small and backed up |
+| Project application folder | `/projappl/project_XXXXXXX` | Installed software, containers | Moderate |
+| Scratch | `/scratch/project_XXXXXXX` | Data and results of running projects | Large, old files may be removed |
 | Local disk on a compute node | `$LOCAL_SCRATCH` | Temporary files during a job | Fast, gone after the job |
 | Memory disk | `/dev/shm` | Very fast temporary files, such as databases | Counts as memory, gone after the job |
 
@@ -126,7 +126,7 @@ A few commands cover almost all of your file handling:
 
 | Command | What it does | Example |
 |---------|--------------|---------|
-| `cd` | Change the current folder | `cd /scratch/project_2009831` |
+| `cd` | Change the current folder | `cd /scratch/project_XXXXXXX` |
 | `mkdir -p` | Create a folder, including parents | `mkdir -p project/reads` |
 | `cp` | Copy a file | `cp a.txt b.txt` |
 | `mv` | Move or rename | `mv a.txt b.txt` |
@@ -430,7 +430,7 @@ colleagues can read your results.
 |---------|--------------|
 | `chmod +x script.sh` | Make a script executable |
 | `chmod g+rw file` | Let the group read and write |
-| `chgrp -R project_2009831 folder` | Change the group of a folder and its content |
+| `chgrp -R project_XXXXXXX folder` | Change the group of a folder and its content |
 
 ## Software modules
 

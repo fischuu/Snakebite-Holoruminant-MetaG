@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# Stop at the first command that fails, also in a pipe, and not after a wrong path has been passed on
+set -eo pipefail
 
 # Set the project relevant paths
 ################################################################################
-projectFolder="/scratch/project_2009831/Pipe_test"
+projectFolder="/scratch/project_XXXXXXX/my_project"
 configFile="${projectFolder}/config/config.yaml"
 
 # Setup the server profile. You can copy the default profile and adjust it to your hpc.
@@ -32,10 +34,10 @@ module load snakemake/9.27.1
 
 # For use with Apptainer, set these variables
 ################################################################################
-export APPTAINER_TMPDIR="/scratch/project_2009831/tmp"
-export APPTAINER_CACHEDIR="/scratch/project_2009831/tmp"
-mkdir -p $APPTAINER_TMPDIR
-mkdir -p $APPTAINER_CACHEDIR
+export APPTAINER_TMPDIR="/scratch/project_XXXXXXX/tmp"
+export APPTAINER_CACHEDIR="/scratch/project_XXXXXXX/tmp"
+mkdir -p "$APPTAINER_TMPDIR"
+mkdir -p "$APPTAINER_CACHEDIR"
 
 # Snakemake cache
 # Per default, snakemake writes caches to <home>/.cache/snakemake/... which can
@@ -51,13 +53,14 @@ mkdir -p $APPTAINER_CACHEDIR
 #          --rulegraph | dot -T png > $projectFolder/workflow.png
 
 
-# Helper: read YAML value (simple key: value, no nesting)
+# Helper: read YAML value (simple key: value, no nesting). A comment after the value is left out, and a key that
+# the file doesn't have gives nothing, which is reported below
 ################################################################################
 read_yaml() {
     local key="$1"
     local file="$2"
-    grep -E "^[[:space:]]*${key}:" "$file" \
-        | sed -E "s/^[^:]+:[[:space:]]*//" \
+    { grep -m 1 -E "^[[:space:]]*${key}:" "$file" || true; } \
+        | sed -E -e "s/^[^:]+:[[:space:]]*//" -e "s/[[:space:]]+#.*$//" -e "s/[[:space:]]+$//" \
         | tr -d '"'
 }
 
@@ -67,12 +70,12 @@ pipelineFolder="$(read_yaml pipeline_folder "$configFile")"
 metaspades_slots="$(read_yaml metaspades_slots "$configFile")"
 
 if [[ -z "$pipelineFolder" ]]; then
-    echo "ERROR: pipeline_folder not defined in $pipelineConfigPath" >&2
+    echo "ERROR: pipeline_folder not defined in $configFile" >&2
     exit 1
 fi
 
 if [[ -z "$metaspades_slots" ]]; then
-    echo "ERROR: metaspades_slots not defined in $pipelineConfigPath" >&2
+    echo "ERROR: metaspades_slots not defined in $configFile" >&2
     exit 1
 fi
 
@@ -83,26 +86,23 @@ echo "Debug level      : ${PIPELINE_DEBUG}"
 
 # Run the pipeline (singularity/apptainer)
 # Important adjustments: 
-# --jobs, how many parallel jobs do you allow on your system for this project
-# --singularity-args, are the important folders and paths bound to the containers? If you are unsure, go with the defaults and check for errors
+# --jobs, how many parallel jobs do you allow on your system for this project. It wins over "jobs:" in the profile
+# --singularity-args, are the important folders and paths bound to the containers? If you are unsure, go with the defaults and check for errors.
+#   /scratch, /projappl and /users are the disks of CSC's clusters: on another system, name the ones that hold the
+#   project, the pipeline and the databases
 ################################################################################
-mkdir -p slurm_out
-mkdir -p $projectFolder/tmp
+mkdir -p "$projectFolder/tmp"
 
-# I removed this part:
-#           --resources high_io_intense_parallel=20 \
-# Add it back in, when you know why it suddenly threw an error
-
-snakemake -s $pipelineFolder/workflow/Snakefile \
+snakemake -s "$pipelineFolder/workflow/Snakefile" \
           --jobs 150 \
           --use-singularity \
-          --configfile $projectFolder/config/config.yaml \
-          --profile $Profile \
+          --configfile "$projectFolder/config/config.yaml" \
+          --profile "$Profile" \
           --singularity-args "-B /scratch,/projappl,/users,/dev/shm:/dev/shm,/run,$projectFolder/tmp:/tmp" \
-          --singularity-prefix $projectFolder/docker_images/ \
+          --singularity-prefix "$projectFolder/docker_images/" \
           --latency-wait 60 \
           --scheduler greedy \
-          --resources metaspades_slots=$metaspades_slots \
+          --resources metaspades_slots="$metaspades_slots" \
           --restart-times 0 \
           --retries 0  \
-          $@
+          "$@"

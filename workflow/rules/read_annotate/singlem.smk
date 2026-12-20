@@ -31,8 +31,8 @@ rule read_annotate__singlem__pipe:
         tmp=config["tmp_storage"],
     shell:
         """
-        export TMPDIR={params.tmp}
         exec > {log} 2>&1
+        export TMPDIR={params.tmp}
         debug "threads={threads} forward={input.forward_} reverse={input.reverse_} metapackage={input.data}"
 
         echo "TMPDIR disk space (${{TMPDIR:-/tmp}}):"

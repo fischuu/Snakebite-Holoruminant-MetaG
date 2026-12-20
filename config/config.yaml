@@ -1,16 +1,15 @@
 #################################
 ##
-## File configuration configuration
+## File configuration
 
-pipeline_folder: "/users/fischerd/git/Snakebite-Holoruminant-MetaG/"
+pipeline_folder: "/path/to/Snakebite-Holoruminant-MetaG/"  # Where you cloned the pipeline to
 
 features-file: "config/features.yaml"
 params-file: "config/params.yaml"
 docker-file: "config/.docker.yml"
 sample-file: "config/samples.tsv"
+escalation-file: "config/escalation.yaml"
 dram-config: "config/dram_config.txt"
-proteinortho-config: "config/proteinortho_config.txt"
-phylophlan-config: "config/phylophlan/supertree_aa.cfg"
 
 # Roihu has its local disk in $TMPDIR in every job. $LOCAL_SCRATCH exists only when it is reserved on a hugemem node
 tmp_storage: "$TMPDIR"
@@ -19,12 +18,14 @@ shm_storage: "/dev/shm"      # If shm is not available, set to a fast disc (same
 
 copy_dbs: "True"          # If "True", dbs will be copied to faster discspaces, where applicable. Set to "False" to keep the original locations during runtime.
 diamond_shm: "True"       # Set "True", if shm space should be used for diamond, if "False" nvme_storage will be used as fall back (if copy_dbs="True")
-eggnog_shm: "True"       # Set "True", if shm space should be used for diamond, if "False" nvme_storage will be used as fall back (if copy_dbs="True")
-kraken2_shm: "True"       # Set "True", if shm space should be used for diamond, if "False" nvme_storage will be used as fall back (if copy_dbs="True")
+eggnog_shm: "True"       # Set "True", if shm space should be used for eggNOG on the contigs, if "False" nvme_storage will be used as fall back (if copy_dbs="True")
+kraken2_shm: "True"       # Set "True", if shm space should be used for Kraken2, if "False" nvme_storage will be used as fall back (if copy_dbs="True")
+
+compression_level: 6      # 1 (fast, large files) to 9 (small files, very slow) for the compressed results: reads, assemblies, alignments, bins. On 2 million read pairs, bgzip took 23 times as long with 9 as with 6, for a file 6% smaller
 
 result_checksums: "True"  # If "True", each job computes the md5 of its results at its end, and results/<module>/<tool>.md5 lists them. See docs/04-Usage.md
 
-assembler: "metaspades"  # "metaspades", "megahit" or e.g. "provided". Megahit serves as fall-back in case metaspades cannot create the assemblies. With any other folder name the pipeline expects self-provided assemblies in results/assemble/<name>/<assembly>.fa.gz .
+assembler: "metaspades"  # "metaspades", "megahit" or e.g. "provided". There is no automatic fall-back: if metaSPAdes can't assemble a sample, set "megahit" here. With any other folder name the pipeline expects self-provided assemblies in results/assemble/<name>/<assembly>.fa.gz .
 
 
 #################################

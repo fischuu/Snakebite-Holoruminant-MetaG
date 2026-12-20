@@ -209,12 +209,14 @@ bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__bakta
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__camper
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__checkm2
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__dram
-bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__dram_mag
+bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__dram_mags   # or mag_annotate__dram_mag
+bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__bakta_mags
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__eggnog
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__gtdbtk
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__phylophlan
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__proteinortho
 bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__quast
+bash run_Snakebite-Holoruminant-MetaG.sh mag_annotate__summary
 ```
 
 Back to [Table of contents](#toc)

@@ -73,7 +73,8 @@ The rule `assemble__megahit__run` runs it when `assembler` is `"megahit"`, as @s
 
 - The default of `--k-max 141` suits reads of 150 bases. MEGAHIT doesn't lower it for shorter reads: in a real run with reads of 101 bases, it went through all k-mer sizes up to 141. For such reads, a lower value in `params.yaml` can save time.
 - `--min-contig-len 1500` removes short contigs right away. MEGAHIT's own default is 200, but the binners use contigs from about 1500 bases, so shorter ones would mostly be ballast here. If you want the short contigs too, for gene-based work, then lower this value. The comment in `params.yaml` says the same.
-- `--force` is needed because the folder exists already, and `--continue` lets it resume.
+- `--continue` lets a new attempt go on from the last checkpoint in the folder of a failed one, and `--force` lets MEGAHIT write into a folder that exists already. MEGAHIT then takes all options from the earlier attempt, so the rule keeps the folder only if the reads and the settings are still the same, and removes it otherwise.
+- `--memory` is 90% of the memory of the job, in bytes.
 
 ## On real data
 
@@ -81,7 +82,7 @@ The rule `assemble__megahit__run` runs it when `assembler` is `"megahit"`, as @s
 
 ## Pitfalls
 
-- **`--memory`.** By default, MEGAHIT may use 90% of the machine's memory. In a SLURM job, this means the node's memory, not the job's, and so it can go beyond the allocation and get killed. If this happens, give it a limit through `additional_options` in `params.yaml`.
+- **`--memory`.** By default, MEGAHIT may use 90% of the machine's memory. In a SLURM job, this means the node's memory, not the job's, and so it can go beyond the allocation and get killed. Since version 0.7 the rule sets it from the memory of the job, so don't set it again in `additional_options`.
 - **Temporary disk space.** It needs a lot of space in the output folder while running.
 - **`--no-mercy`.** Recommended for samples with deep coverage (over 30x), where the mercy k-mers only add noise to the graph.
 

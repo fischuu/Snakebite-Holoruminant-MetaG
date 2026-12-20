@@ -1,3 +1,54 @@
+# Version 0.7.0
+################################################################################
+
+A revision of the whole pipeline after a review of 0.6.14. The CHANGELOG has all of it; this is what a user has to
+know.
+
+If you have a project that is under way:
+
+- The commands of 74 rules changed, so Snakemake would make nearly all results again, from fastp on. To keep what is
+  finished, start the pipeline with --rerun-triggers mtime:
+
+     bash run_Snakebite-Holoruminant-MetaG.sh <target> --rerun-triggers mtime
+
+  Even then CoverM runs again for all libraries (one job per library now, and quick), and the joined tables of HUMAnN
+  and the new table of the MAGs are made.
+- Sample, library and assembly names in samples.tsv may have letters, digits, _ and - only. The start names those
+  that don't fit. A project with such names has to stay with the version it has.
+- Your project's config/escalation.yaml keeps its lines. The pipeline's own file now gives nearly every rule a second
+  attempt with more resources, so compare the two, or copy the new one if you never changed yours.
+- Nothing else in config/ has to change. New settings have defaults that give the numbers of 0.6.
+- The project numbers and home folders in the run script, config.yaml and the profile are placeholders now. A new
+  project sets pipeline_folder in config.yaml, slurm_account in config/profiles/Roihu/config.yaml, and the paths in
+  the run script.
+
+Results that differ from 0.6:
+
+- An assembly whose bins were lost because MAGScoT failed (and not because it found no bins) gets its bins now, as
+  such a failure stops the rule instead of counting as "no bins". The old logs don't tell the two apart. To be sure,
+  run assemble__magscot__run again for the assemblies whose results/assemble/magscot/<assembly>.fa.gz is empty, by
+  deleting that file and the folder results/assemble/magscot/<assembly>/ and starting the target assemble.
+- results/read_annotate/humann/humann_genefamilies.tsv is a real table now, one column per library. Before, it was
+  the tables of all libraries one after the other. New: humann_pathabundance.tsv.
+- The joined tables of NCyc and Nonpareil have only the libraries of samples.tsv, also when files of others are still
+  in the folder.
+- All compressed results are a bit larger (level 6 instead of 9, compression_level in config.yaml), with the same
+  content, and are written much faster.
+
+New: results/mag_annotate/summary/mags.tsv has one line per genome with size, quality, taxonomy and RNA genes.
+
+Settings to consider for a new project, all off by default so that numbers stay comparable: options for Kraken2
+against false species (read_annotate: kraken2: extra), a fixed version of the MetaPhlAn database
+(databases: metaphlan4_index), which reads CoverM counts (quantify: coverm: min_read_percent_identity and
+min_read_aligned_percent), stricter limits for dRep, and --meta for Bakta on the catalogue. docs/03-Setup.md has
+the table.
+
+Can be deleted in a project: results/quantify/coverm/genome/<method>/ and results/quantify/coverm/contig/<method>/,
+once the new tables are there.
+
+Not tested with the real tools yet. The changes were checked with the function tests, dry runs, and on a small SLURM
+cluster in a container with stand-ins for the tools. A run on Roihu with the example data is still to come.
+
 # Version 0.6.1
 ################################################################################
 

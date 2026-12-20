@@ -1,11 +1,5 @@
-from glob import glob
-from os.path import join
-
-
 rule contig_annotate__eggnog_find_homology:
-    """
-    Find homolog genes in data (EGGNOG).
-    """
+    """Search one chunk of proteins in the eggNOG database (eggNOG-mapper with DIAMOND, without annotation)"""
     input:
         folder=CONTIG_PRODIGAL / "{assembly_id}/Chunks/",
         files=CONTIG_PRODIGAL / "{assembly_id}/Chunks/prodigal.chunk.{i}",
@@ -18,7 +12,7 @@ rule contig_annotate__eggnog_find_homology:
         CONTIG_EGGNOG / "{assembly_id}/Chunks/benchmark_homology.{i}.tsv"
     params:
         folder=lambda wildcards: CONTIG_EGGNOG / f"{wildcards.assembly_id}/Chunks/",
-        tmp=config["nvme_storage"],
+        local_storage=LOCAL_STORAGE,
         out="prodigal.chunk.{i}",
         fa=features["databases"]["eggnog"],
     threads: esc("cpus", "contig_annotate__eggnog_find_homology")
@@ -32,40 +26,36 @@ rule contig_annotate__eggnog_find_homology:
     container:
         docker["mag_annotate"]
     shell:
-        """ 
-        DATA_DIR="{params.tmp}"
+        """
+        exec > {log} 2>&1
 
-        # If no nvme_storage tmp dir is configured, or the database doesn't fit into it, run emapper
-        # straight against the shared eggnog DB location instead of staging a local copy.
-        if [ -n "$DATA_DIR" ]; then
+        # emapper gets a copy of the database of this job's own on the local disk, if there is one and the database
+        # fits. Otherwise it reads the database where it is. The copy is removed however the job ends (job_tmp is a
+        # function of shell.prefix in the Snakefile).
+        DATA_DIR="{params.fa}"
+        if [ -n "{params.local_storage}" ]; then
             db_size=$(du -cbL {params.fa}/eggnog* | tail -n 1 | cut -f1)
-            tmp_avail=$(df --output=avail -B1 "$DATA_DIR" | tail -n 1)
+            tmp_avail=$(df --output=avail -B1 "{params.local_storage}" | tail -n 1)
             if [ "$db_size" -lt "$tmp_avail" ]; then
-                # A folder of this job's own, removed again however the job ends (before, the
-                # copy was never removed, and in the container $TMPDIR is on /scratch)
-                DATA_DIR=$(mktemp -d "$DATA_DIR/eggnog_db.XXXXXX")
-                trap 'rm -rf "$DATA_DIR"' EXIT
-                trap 'exit 143' TERM INT
-                cp {params.fa}/eggnog* "$DATA_DIR"/ &> {log}
+                job_tmp DATA_DIR "{params.local_storage}/eggnog_db.XXXXXX"
+                cp {params.fa}/eggnog* "$DATA_DIR"/
             else
-                DATA_DIR=""
+                echo "The database doesn't fit into {params.local_storage}, so it stays where it is"
             fi
         fi
-        if [ -z "$DATA_DIR" ]; then
-            DATA_DIR="{params.fa}"
-        fi
 
-        debug "assembly_id={wildcards.assembly_id} chunk={wildcards.i} threads={threads} DATA_DIR=$DATA_DIR" 2>> {log}
+        debug "assembly_id={wildcards.assembly_id} chunk={wildcards.i} threads={threads} DATA_DIR=$DATA_DIR"
 
-         emapper.py -m diamond --data_dir $DATA_DIR --override --no_annot --no_file_comments --cpu {threads} -i {input.files} --output_dir {params.folder} -o {params.out}  2>> {log} 1>&2;
-    """
+        emapper.py -m diamond --data_dir "$DATA_DIR" --override --no_annot --no_file_comments --cpu {threads} \
+            -i {input.files} --output_dir {params.folder} -o {params.out}
+        """
 
 
 rule contig_annotate__eggnog_orthology_chunk:
-    """
-    Annotate eggnog hits table per chunk (EGGNOG) using /dev/shm for speed. The chunk jobs
-    on a node share one copy of the DB, guarded by flock and a count of the jobs using it,
-    and the last job removes it.
+    """Annotate eggNOG-mapper's hits of one chunk, with the database in /dev/shm for speed
+
+    The chunk jobs on a node share one copy of the database, guarded by flock and a count of the jobs using it, and
+    the last job removes it.
     """
     input:
         seed=CONTIG_EGGNOG
@@ -73,8 +63,6 @@ rule contig_annotate__eggnog_orthology_chunk:
     output:
         annotation=CONTIG_EGGNOG
         / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.annotations",
-        done=CONTIG_EGGNOG
-        / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.annotations.done",
     log:
         CONTIG_EGGNOG
         / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.annotations.log",
@@ -94,13 +82,13 @@ rule contig_annotate__eggnog_orthology_chunk:
         fa=features["databases"]["eggnog"],
         out=lambda wc: f"prodigal.chunk.{wc.i}",
         outdir=lambda wc: CONTIG_EGGNOG / f"{wc.assembly_id}/Chunks",
-        run_in_shm=config["eggnog_shm"],
-        copy_dbs=config["copy_dbs"],
+        run_in_shm=switch(config["eggnog_shm"], "eggnog_shm"),
+        copy_dbs=switch(config["copy_dbs"], "copy_dbs"),
         shm=config["shm_storage"],
         nvme=config["nvme_storage"],
     shell:
         """
-        exec >> {log} 2>&1
+        exec > {log} 2>&1
         debug "assembly_id={wildcards.assembly_id} chunk={wildcards.i} threads={threads} copy_dbs={params.copy_dbs} run_in_shm={params.run_in_shm}"
 
         DATA_DIR="{params.fa}"
@@ -120,13 +108,13 @@ rule contig_annotate__eggnog_orthology_chunk:
             LOCK_FILE="$DATA_DIR.lock"
             COUNTER_FILE="$DATA_DIR.users"
 
-            # However the job ends (success, error, or TERM from SLURM), count this job out;
-            # the last job using the copy removes it.
-            release_db() {{
-                rc=$?
+            # However the job ends (success, error, or TERM from SLURM), count this job out: the last job using the
+            # copy removes it. before_exit is called by the function that every command ends with (at_exit in
+            # shell.prefix of the Snakefile), which then also keeps the log of a failed attempt.
+            before_exit() {{
                 if [ "$REGISTERED" = true ]; then
                     (
-                        flock -x 9
+                        flock -x 8
                         count=$(cat "$COUNTER_FILE" 2> /dev/null || echo 1)
                         count=$((count - 1))
                         if [ "$count" -le 0 ]; then
@@ -136,19 +124,16 @@ rule contig_annotate__eggnog_orthology_chunk:
                             echo "$count" > "$COUNTER_FILE"
                             echo "Remaining jobs using the DB: $count"
                         fi
-                    ) 9> "$LOCK_FILE"
+                    ) 8> "$LOCK_FILE"
                 fi
-                exit "$rc"
             }}
-            trap release_db EXIT
-            trap 'exit 143' TERM INT
 
             # Copy (if needed) and count this job in, under one exclusive lock. Other jobs wait
             # on the lock rather than polling for a marker, and if the copying job dies, the
             # lock goes with it: the next job finds no .done marker and copies again, instead
             # of all jobs waiting forever.
             (
-                flock -x 9
+                flock -x 8
                 if [ ! -f "$DATA_DIR/.done" ]; then
                     echo "Copying the eggnog DB to $DATA_DIR"
                     rm -rf "$DATA_DIR"
@@ -159,7 +144,7 @@ rule contig_annotate__eggnog_orthology_chunk:
                 count=$(cat "$COUNTER_FILE" 2> /dev/null || echo 0)
                 echo $((count + 1)) > "$COUNTER_FILE"
                 echo "Jobs using the DB: $((count + 1))"
-            ) 9> "$LOCK_FILE"
+            ) 8> "$LOCK_FILE"
             REGISTERED=true
         fi
 
@@ -173,12 +158,14 @@ rule contig_annotate__eggnog_orthology_chunk:
                    --output_dir {params.outdir} \
                    --override \
                    --cpu {threads}
-
-        touch {output.done}
-    """
+        """
 
 
 rule contig_annotate__eggnog_merge_annotations:
+    """Join eggNOG-mapper's annotations of all chunks of one assembly, in the order of the proteins
+
+    Every chunk can start with the line that names the columns (#query ...). Only the first of them is kept.
+    """
     input:
         contig_annotate_aggregate_annotations_eggnog_search,
     output:
@@ -187,14 +174,26 @@ rule contig_annotate__eggnog_merge_annotations:
         CONTIG_EGGNOG / "{assembly_id}/eggnog_output.emapper.annotations.log",
     benchmark:
         CONTIG_EGGNOG / "{assembly_id}/benchmark_merge_annotations.tsv"
+    container:
+        docker["mag_annotate"]
+    threads: esc("cpus", "contig_annotate__eggnog_merge_annotations")
+    resources:
+        runtime=esc("runtime", "contig_annotate__eggnog_merge_annotations"),
+        mem_mb=esc("mem_mb", "contig_annotate__eggnog_merge_annotations"),
+        cpus_per_task=esc("cpus", "contig_annotate__eggnog_merge_annotations"),
+        slurm_partition=esc("partition", "contig_annotate__eggnog_merge_annotations"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__eggnog_merge_annotations')['nvme']}",
+        attempt=esc("attempt", "contig_annotate__eggnog_merge_annotations"),
     shell:
         """
-       cat {input} > {output} 2> {log}
-    """
+        exec 2> {log}
+        debug "assembly_id={wildcards.assembly_id} chunks=$(echo {input} | wc -w)"
+        awk 'FNR == 1 && /^#query/ {{ if (named++) next }} {{ print }}' {input} > {output}
+        """
 
 
 rule contig_annotate__eggnog:
-    """Run eggnog on all assemblies"""
+    """Annotate the proteins of every assembly with eggNOG-mapper"""
     input:
         [
             CONTIG_EGGNOG / f"{assembly_id}/eggnog_output.emapper.annotations"

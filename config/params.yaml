@@ -9,8 +9,14 @@ preprocess:
       mem_per_thread: 1G
 
 read_annotate:
+  kraken2:
+    extra: ""  # Further options of kraken2, e.g. "--confidence 0.1 --minimum-hit-groups 3" for fewer false species
   diamond:
     max-target-seqs: 1    # Max. number of hits per query
+    names:                # How the summary tables read the name of a hit, for each database of features.yaml. A database without a line here is read as "whole"
+      cazy: families      # "families": names like "<protein>|<family>|<family>". A hit counts for each family in summary_a, and is shared among them in summary_b
+      funcgenes: families
+      kegg: whole         # "whole": the name counts as it is, and both tables are the same
   nonpareil:
     X: 1000    # Default: 1000. Smaller is quicker, but makes the estimate less precise
   humann:
@@ -36,8 +42,8 @@ assemble:
     mem: 8G   # Take care that there is enough memory reserved for the bowtie map rule, the memory is per thread! Or reduce that value
     out_type: "cram"  # Change this to 'bam' in case the rule assemble__bowtie2__map throws an error that the cram header is too long
   drep:
-    completeness: 50  # Default: 50
-    contamination: 50 # Default: 50
+    completeness: 50  # Genomes below this (CheckM 1, in percent) don't get into the catalogue. dRep's own default: 75
+    contamination: 50 # Genomes above this (CheckM 1, in percent) don't get into the catalogue. dRep's own default: 25. The usual limit for a MAG of medium quality is 10
     P_ani: 0.9  # Default: 0.9
     S_ani: 0.95  # Default: 0.95
     nc: 0.1 # Default: 0.1
@@ -50,20 +56,40 @@ quantify:
   samtools:
     mem: 1G
   coverm:
+    # CoverM computes all methods of a mode in one reading of each alignment, and the pipeline writes one table per
+    # method: results/quantify/coverm/genome.<method>.tsv and contig.<method>.tsv. Not possible here: coverage_histogram
+    # and metabat. CoverM only gets the reads that mapped, so the row "unmapped" of relative_abundance doesn't say how
+    # much of a library is in no MAG: the samtools statistics of quantify do.
+    #
+    # Which reads count. The values below give the numbers of the versions before 0.7: every mapped read counts for
+    # the MAGs, also one that matches at 80 % only, and reads in proper pairs count for the contigs. To count only
+    # reads that match well, set for example min_read_percent_identity: 95 and min_read_aligned_percent: 75 in both.
+    # These change all tables of quantify.
     genome:
       methods:  ["count", "covered_bases", "length", "tpm"]  # https://github.com/wwood/CoverM#calculation-methods
-      min_covered_fraction: 0.0
+      min_covered_fraction: 0.0  # count and length need 0 here
       separator: "@"
+      proper_pairs_only: false  # true: only reads whose pair maps as a pair
+      min_read_percent_identity: 0  # percent of the aligned bases that match. 0: no limit
+      min_read_aligned_percent: 0  # percent of a read that is aligned. 0: no limit
     contig:
       methods:  ["count", "covered_bases", "length", "tpm"]  # https://github.com/wwood/CoverM#calculation-methods
+      proper_pairs_only: true
+      min_read_percent_identity: 0
+      min_read_aligned_percent: 0
 
 mag_annotate:
   bakta:
+    # Bakta gets many genomes in one file here, and learns what a gene looks like from all of them together. With
+    # --meta it uses its model for metagenomes instead, which changes the genes it finds: " --meta --skip-crispr "
+    # (--meta leaves the plot out by itself)
     additional_options: " --skip-crispr --skip-plot "
   phylophlan:
     diversity: "high"
     
 contig_annotate:
+  diamond:
+    names: {}             # As read_annotate: diamond: names, for the databases under diamond_contig_protein
   prodigal:
     split: 1000000   # For quicker data processing is the prodigal output processed in chunks of this size
   hmmer:

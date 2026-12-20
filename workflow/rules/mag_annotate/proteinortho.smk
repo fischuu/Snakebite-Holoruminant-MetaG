@@ -26,30 +26,37 @@ rule mag_annotate__proteinortho:
         outdir=PROTEINORTHO,
     shell:
         """
-        debug "threads={threads} outdir={params.outdir} faa_count=$(echo {input.faa} | wc -w)" 2>> {log}
+        exec > {log} 2>&1
+        debug "threads={threads} outdir={params.outdir} faa_count=$(echo {input.faa} | wc -w)"
 
         mkdir -p {params.outdir}
 
-        with_proteins=""
+        # Proteinortho writes its results into the folder it is started in, and its search databases next to the
+        # proteins. So it runs in a folder of this job's own, on links to the proteins. The folder is removed however
+        # the job ends (job_tmp is a function of shell.prefix in the Snakefile), and nothing of a failed attempt
+        # is left in the project folder for the next one to find.
+        job_tmp work {params.outdir}/work.XXXXXX
+        with_proteins=()
         n=0
         for faa in {input.faa}; do
             if [ -s "$faa" ]; then
-                with_proteins="$with_proteins $faa"
+                ln -s "$(realpath "$faa")" "$work/$(basename "$faa")"
+                with_proteins+=("$(basename "$faa")")
                 n=$((n + 1))
             else
-                echo "WARNING: $faa has no proteins, so it is left out" >> {log}
+                echo "WARNING: $faa has no proteins, so it is left out"
             fi
         done
         if [ "$n" -lt 2 ]; then
-            echo "WARNING: $n assemblies have proteins, and Proteinortho needs at least 2 to compare" >> {log}
+            echo "WARNING: $n assemblies have proteins, and Proteinortho needs at least 2 to compare"
             printf '# Species\tGenes\tAlg.-Conn.\n' > {output.tsv}
             exit 0
         fi
 
-        proteinortho $with_proteins \
-            -cpus={threads} \
-            -project=proteinortho \
-            2>> {log} 1>&2
-
-        mv proteinortho.* {params.outdir}
+        # In the order of the assemblies, as before, so that the columns of the table keep their order
+        (
+            cd "$work"
+            proteinortho "${{with_proteins[@]}}" -cpus={threads} -project=proteinortho
+        )
+        mv "$work"/proteinortho.* {params.outdir}/
         """

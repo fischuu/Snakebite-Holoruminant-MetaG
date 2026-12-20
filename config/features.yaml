@@ -38,10 +38,9 @@ databases:
     standard: resources/databases/kraken2/kraken2_Standard_20240112  # This db requires about 140GB of RAM
   krona: resources/databases/krona
   metaphlan4: resources/databases/metaphlan4/
+  metaphlan4_index: ""  # The version of the MetaPhlAn database in that folder, e.g. mpa_vJun23_CHOCOPhlAnSGB_202403. Empty: the newest one that MetaPhlAn finds there
   phyloflash: resources/databases/phyloflash/138.2
   phylophlan:
-    sgb: resources/databases/phylophlan/SGB.Jun23  # The only one that a rule uses: folder and name of the SGB database
-    amphora2: resources/databases/phylophlan/amphora2
-    phylophlan: resources/databases/phylophlan/phylophlan
+    sgb: resources/databases/phylophlan/SGB.Jun23  # Folder and name of the SGB database
   singlem: resources/databases/singlem/S4.3.0.GTDB_r220.metapackage_20240523.smpkg.zb
   sylph: resources/databases/sylph/gtdb-r220-c200-dbv1.syldb

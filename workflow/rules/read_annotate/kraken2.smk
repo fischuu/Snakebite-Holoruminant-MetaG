@@ -1,12 +1,13 @@
 rule read_annotate__kraken2__assign:
     """Classify every sample against one kraken2 database in a single job
 
-    kraken2 has no way to keep the database resident across multiple
-    single-sample invocations, so it's staged once onto fast local storage
-    (/dev/shm, falling back to NVMe, falling back to running in place on the
-    final retry) and every sample is classified against that one copy.
-    The copy goes to a folder of the job's own and is removed however the job ends, except
-    when it's killed with SIGKILL.
+    Kraken2 can't keep a database in memory from one call to the next, so the database is copied once to fast
+    storage on the node (/dev/shm, else the local disk, and on the last attempt it's read where it is), and every
+    library is classified against that copy. The copy is in a folder of the job's own and is removed however the
+    job ends, except when it's killed with SIGKILL.
+
+    Kraken2 gets the libraries as fastp left them, with the reads of the hosts still in them, while the other
+    tools of this module get the reads without the hosts.
     """
     input:
         forwards=[
@@ -39,88 +40,47 @@ rule read_annotate__kraken2__assign:
         slurm_partition=esc("partition", "read_annotate__kraken2__assign"),
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__kraken2__assign')['nvme']}",
         attempt=esc("attempt", "read_annotate__kraken2__assign"),
-    params:
+        # Among the resources and not the params, as a changed param makes Snakemake run a finished job again
         max_attempt=len(get_escalation_order("read_annotate__kraken2__assign")),
-        nvme=esc_val("nvme", "read_annotate__kraken2__assign"),
-        in_folder=FASTP,
+    params:
         out_folder=lambda w: KRAKEN2 / w.kraken_db,
-        run_in_shm=config["kraken2_shm"],
-        copy_dbs=config["copy_dbs"],
-        shm_dir=KRAKEN2SHM,
-        nvme_dir=KRAKEN2NVME,
-        db_shm=lambda w: os.path.join(KRAKEN2SHM, w.kraken_db),
-        db_nvme=lambda w: os.path.join(KRAKEN2NVME, w.kraken_db),
+        extra=params["read_annotate"]["kraken2"]["extra"],
+        run_in_shm=switch(config["kraken2_shm"], "kraken2_shm"),
+        copy_dbs=switch(config["copy_dbs"], "copy_dbs"),
+        shm_dir=FAST_STORAGE,
+        nvme_dir=LOCAL_STORAGE,
     container:
         docker["preprocess"]
     shell:
         """
         exec > {log} 2>&1
-        set +u
         echo "[attempt {resources.attempt}] starting kraken2 assign for {wildcards.kraken_db}"
-        debug "threads={threads}, out_folder={params.out_folder}, run_in_shm={params.run_in_shm}, copy_dbs={params.copy_dbs}"
+        debug "threads={threads}, out_folder={params.out_folder}, run_in_shm={params.run_in_shm}, copy_dbs={params.copy_dbs} extra={params.extra}"
         mkdir --parents {params.out_folder}
 
-        db_src="{input.database}"
-        shm_dir="{params.shm_dir}"
-        nvme_dir="{params.nvme_dir}"
-        db_shm="{params.db_shm}"
-        db_nvme="{params.db_nvme}"
-
+        fast="{params.shm_dir}"
         if [ "{params.run_in_shm}" != "True" ]; then
-            echo "config disables /dev/shm staging for this rule"
-            shm_dir=""
-            db_shm=""
+            echo "kraken2_shm is off, so the database isn't copied to $fast"
+            fast=""
         fi
-        : "${{db_src:=}}" "${{shm_dir:=}}" "${{nvme_dir:=}}" "${{db_shm:=}}" "${{db_nvme:=}}"
-        debug "db_src=$db_src shm_dir=$shm_dir nvme_dir=$nvme_dir db_shm=$db_shm db_nvme=$db_nvme"
 
-        avail_bytes() ( timeout 100s df --output=avail -B1 "$1" 2>/dev/null | tail -1 || echo 0 )
-
-        # However the job ends (success, error, or TERM from SLURM), remove the staged copy
-        staged=""
-        trap 'if [ -n "$staged" ]; then rm -rf "$staged"; fi' EXIT
-        trap 'exit 143' TERM INT
-
-        db_dst="$db_src"
+        # stage_database is one of the functions that every command starts with (shell.prefix in the Snakefile). It
+        # copies the .k2d files to a folder of this job's own, which is removed however the job ends
+        db={input.database}
         if [ "{params.copy_dbs}" = "True" ]; then
-            db_size=$(du -sb "$db_src" | cut -f1)
-            shm_avail=$(avail_bytes "$shm_dir")
-            nvme_avail=$(avail_bytes "$nvme_dir")
-            echo "db_size=$db_size shm_avail=$shm_avail nvme_avail=$nvme_avail"
-
-            # Staging tier chosen by comparing the (uncompressed) DB size against
-            # available space, biggest/fastest tier first; falls through to running
-            # in place from db_src only on the final escalation attempt.
-            if [ "$db_size" -lt "$shm_avail" ]; then
-                db_dst="$db_shm"
-                debug "chose /dev/shm as staging tier"
-            elif [ "$db_size" -lt "$nvme_avail" ]; then
-                db_dst="$db_nvme"
-                debug "chose NVMe as staging tier"
-            elif [ {resources.attempt} -eq {params.max_attempt} ]; then
-                echo "no staging space available; running directly from $db_src on the final attempt"
-                db_dst="$db_src"
-            else
-                echo "database too large for available fast storage; aborting attempt {resources.attempt} to trigger escalation"
-                exit 1
-            fi
-
-            if [ "$db_dst" != "$db_src" ]; then
-                # A folder of this job's own, so no other job can stage into or delete it
-                db_dst=$(mktemp -d "$db_dst.XXXXXX")
-                staged="$db_dst"
-                echo "staging database to $db_dst"
-                rsync --archive --recursive --times "$db_src"/*.k2d "$db_dst"
-                debug "database staged, $(du -sh "$db_dst" 2>/dev/null | cut -f1) at $db_dst"
-            fi
+            stage_database db {wildcards.kraken_db} {input.database} "$fast" "{params.nvme_dir}" \
+                {resources.attempt} {resources.max_attempt} "*.k2d"
         else
-            echo "copy_dbs disabled; using database in place at $db_src"
+            echo "copy_dbs is off, so the database is read where it is"
         fi
 
-        echo "running kraken2 against $db_dst"
-        for forward in {input.forwards}; do
+        echo "running kraken2 against $db"
+        forwards=({input.forwards})
+        reverses=({input.reverses})
+        for i in "${{!forwards[@]}}"; do
+            forward=${{forwards[$i]}}
+            reverse=${{reverses[$i]}}
             sample_id=$(basename "$forward" _1.fq.gz)
-            reverse={params.in_folder}/${{sample_id}}_2.fq.gz
             out_gz={params.out_folder}/${{sample_id}}.out.gz
             report={params.out_folder}/${{sample_id}}.report
             sample_log={params.out_folder}/${{sample_id}}.log
@@ -128,19 +88,18 @@ rule read_annotate__kraken2__assign:
             echo "classifying $sample_id"
             debug "forward=$forward reverse=$reverse out_gz=$out_gz report=$report"
             kraken2 \
-                --db "$db_dst" \
+                --db "$db" \
                 --threads {threads} \
                 --gzip-compressed \
                 --paired \
                 --report "$report" \
                 --memory-mapping \
+                {params.extra} \
                 "$forward" "$reverse" \
                 2> "$sample_log" \
                 | pigz --processes {threads} > "$out_gz"
         done
-
-        # The staged copy is removed by the EXIT trap above.
-    """
+        """
 
 
 rule read_annotate__kraken2:

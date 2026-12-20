@@ -27,7 +27,7 @@ rule assemble__drep__split_bins:
         """
         exec > {log} 2>&1
         debug "bin_files={output} assemblies=$(echo {input} | wc -w)"
-        {params.script_folder}/split_bins.sh {output} {input}
+        bash {params.script_folder}/split_bins.sh {output} {input}
         """
 
 
@@ -54,6 +54,7 @@ rule assemble__drep__run:
         attempt=esc("attempt", "assemble__drep__run"),
     params:
         settings=params["assemble"]["drep"],
+        compression=COMPRESSION,
     shell:
         """
         try_log={log}.try{resources.attempt}
@@ -71,7 +72,11 @@ rule assemble__drep__run:
         # dRep will not start over in a folder holding the results of a failed attempt
         rm -rf {DREP}/{{data,data_tables,dereplicated_genomes,figures,log}}
 
-        dRep dereplicate {DREP} -g {input}/*.fa -p {threads} \
+        # The genomes as a list in a file, as tens of thousands of names are too long for one command line
+        find {input} -name '*.fa' | sort > {DREP}/genomes.txt
+        debug "genomes=$(wc -l < {DREP}/genomes.txt)"
+
+        dRep dereplicate {DREP} -g {DREP}/genomes.txt -p {threads} \
             -comp {params.settings[completeness]} -con {params.settings[contamination]} \
             -pa {params.settings[P_ani]} -sa {params.settings[S_ani]} -nc {params.settings[nc]} \
             {params.settings[extra]}
@@ -83,10 +88,10 @@ rule assemble__drep__run:
         fi
 
         for section in data data_tables; do
-            tar -C {DREP} -cv -I "pigz -p {threads}" --remove-files -f {DREP}/$section.tar.gz $section
+            tar -C {DREP} -cv -I "pigz -{params.compression} -p {threads}" --remove-files -f {DREP}/$section.tar.gz $section
         done
 
-        find {output.genomes} -type f -not -name "*.gz" -exec pigz -p {threads} {{}} +
+        find {output.genomes} -type f -not -name "*.gz" -exec pigz -{params.compression} -p {threads} {{}} +
 
         mv "$try_log" {log}
         """
@@ -104,6 +109,8 @@ rule assemble__drep__catalogue:
         DREP / "benchmark/join_genomes.tsv"
     container:
         docker["assemble"]
+    params:
+        compression=COMPRESSION,
     threads: esc("cpus", "assemble__drep__catalogue")
     resources:
         runtime=esc("runtime", "assemble__drep__catalogue"),
@@ -116,7 +123,7 @@ rule assemble__drep__catalogue:
         """
         exec 2> {log}
         debug "genomes={input} threads={threads} catalogue={output}"
-        zcat {input}/*.fa.gz | bgzip -l 9 -@ {threads} > {output}
+        find {input} -name '*.fa.gz' | sort | xargs zcat | bgzip -l {params.compression} -@ {threads} > {output}
         """
 
 

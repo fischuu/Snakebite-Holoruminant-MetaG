@@ -1,3 +1,6 @@
+# An example for a cluster with SGE, kept from an earlier version of the pipeline and not tested with this one.
+# The rules ask for runtime, mem_mb, cpus_per_task and slurm_partition, which the command below doesn't read yet:
+# adapt it before use. The profile that is tested is Roihu.
 executor: cluster-generic
 # executor: local
 jobs: 5
@@ -8,7 +11,7 @@ default-resources:
     cpu_per_task: 1
     # partition: "small"
     partition: "'long.q'"
-    project: "'project_2009831'"
+    project: "'project_XXXXXXX'"
     nvme: 0
 cluster-generic-submit-cmd: "qsub -cwd -l h_rt={resources.time} -l mem_free={resources.mem_per_cpu} -pe smp {resources.cpu_per_task} -q {resources.partition} -A {resources.project} -N job_{jobid}-{rule}"
 # cluster-generic-submit-cmd: "qsub -cwd -l h_rt={resources.time} -l mem_free={resources.mem_per_cpu * resources.cpu_per_task} -pe smp {resources.cpu_per_task} -q {resources.partition} -A {resources.project} -N job_{jobid}-{rule}"

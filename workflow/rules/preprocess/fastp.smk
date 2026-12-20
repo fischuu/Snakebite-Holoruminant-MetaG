@@ -23,6 +23,7 @@ rule preprocess__fastp__run:
         extra=params["preprocess"]["fastp"]["extra"],
         length_required=params["preprocess"]["fastp"]["length_required"],
         work_prefix=lambda w: FASTP / f"{w.sample_id}.{w.library_id}_tmp",
+        compression=COMPRESSION,
     threads: esc("cpus", "preprocess__fastp__run")
     resources:
         runtime=esc("runtime", "preprocess__fastp__run"),
@@ -37,13 +38,17 @@ rule preprocess__fastp__run:
         exec > "$try_log" 2>&1
         debug "sample={wildcards.sample_id} library={wildcards.library_id} threads={threads} length_required={params.length_required} adapter_forward={params.adapter_forward} adapter_reverse={params.adapter_reverse}"
 
+        # fastp writes plain text, which bgzip then compresses with all threads. The plain files are in a folder of this
+        # job's own, which is removed however the job ends (job_tmp is a function of shell.prefix in the Snakefile)
+        job_tmp work {params.work_prefix}.XXXXXX
+
         fastp \
             --in1 {input.forward_} \
             --in2 {input.reverse_} \
-            --out1 {params.work_prefix}_1.fq \
-            --out2 {params.work_prefix}_2.fq \
-            --unpaired1 {params.work_prefix}_u1.fq \
-            --unpaired2 {params.work_prefix}_u2.fq \
+            --out1 "$work/1.fq" \
+            --out2 "$work/2.fq" \
+            --unpaired1 "$work/u1.fq" \
+            --unpaired2 "$work/u2.fq" \
             --html {output.html} \
             --json {output.json} \
             --verbose \
@@ -62,14 +67,14 @@ rule preprocess__fastp__run:
         echo "Compressing and validating outputs"
         for suffix in "${{!dest[@]}}"; do
             debug "compressing suffix=$suffix -> ${{dest[$suffix]}}"
-            bgzip --compress-level 9 --threads {threads} {params.work_prefix}_${{suffix}}.fq
-            mv {params.work_prefix}_${{suffix}}.fq.gz "${{dest[$suffix]}}"
+            bgzip --compress-level {params.compression} --threads {threads} "$work/$suffix.fq"
+            mv "$work/$suffix.fq.gz" "${{dest[$suffix]}}"
             gzip --test "${{dest[$suffix]}}"
         done
         echo "All outputs validated"
 
         mv "$try_log" {log}
-    """
+        """
 
 
 # ---------- preprocess__fastp ----------

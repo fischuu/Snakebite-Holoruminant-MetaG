@@ -78,6 +78,8 @@ modules:
         is: The share of bacteria and archaea in all reads
       - path: results/read_annotate/humann/humann_genefamilies.tsv
         is: Gene families in all samples
+      - path: results/read_annotate/humann/humann_pathabundance.tsv
+        is: Metabolic pathways in all samples
       - path: results/read_annotate/nonpareil/nonpareil.tsv
         is: Whether the sequencing was deep enough for the diversity of the sample
   assemble:
@@ -102,6 +104,9 @@ modules:
     question: Who are these genomes, how complete are they, and what can they do?
     does: Quality, taxonomy, genes and metabolism of the genomes in the catalogue.
     results:
+      - path: results/mag_annotate/summary/mags.tsv
+        is: One line for each genome with its size, quality, taxonomy and RNA genes
+        first: true
       - path: results/mag_annotate/gtdbtk/gtdbtk.summary.tsv
         is: The taxonomy of each genome
         first: true

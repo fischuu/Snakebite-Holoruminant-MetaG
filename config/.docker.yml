@@ -22,6 +22,8 @@ reference: "docker://fischuu/hrp_reference:0.1"
 report: "docker://rocker/verse:4.4.2"  # third-party image with R, the tidyverse and LaTeX, for the module reports
 remag: "docker://quay.io/biocontainers/remag:0.5.1--pyhdfd78af_0"
 r_report: "docker://fischuu/r-gbs:4.2.1-0.7"
+# featureCounts counts read pairs with -p in 2.0.1. From 2.0.2 on it wants --countReadPairs for that, and -p alone
+# counts single reads: change contig_annotate__featurecounts__run together with this image
 subread: "docker://fischuu/subread:2.0.1-0.1"
 sylph: "docker://fischuu/sylph:0.8.1_0.1"
 tiara: "docker://quay.io/biocontainers/tiara:1.0.3"

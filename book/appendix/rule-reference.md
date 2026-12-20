@@ -35,14 +35,14 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`reads__link__run`**
 
-Symlink one sample's raw reads under a normalized {sample}.{library}_{1,2}.fq.gz name
+Symlink one sample's raw reads under the name <sample_id>.<library_id>_1.fq.gz, and _2
 
 - input: `forward_=get_forward`
 - input: `reverse_=get_reverse`
-- output: `forward_=READS / "{sample}.{library}_1.fq.gz"`
-- output: `reverse_=READS / "{sample}.{library}_2.fq.gz"`
-- log: `READS / "{sample}.{library}.log"`
-- benchmark: `READS / "benchmark/{sample}.{library}.tsv"`
+- output: `forward_=READS / "{sample_id}.{library_id}_1.fq.gz"`
+- output: `reverse_=READS / "{sample_id}.{library_id}_2.fq.gz"`
+- log: `READS / "{sample_id}.{library_id}.log"`
+- benchmark: `READS / "benchmark/{sample_id}.{library_id}.tsv"`
 - container: `reads` (see `config/.docker.yml`)
 - escalation: default
 
@@ -52,7 +52,7 @@ Symlink every sample/library's raw reads listed in samples.tsv
 
 Target rule: it runs nothing itself and only asks for these files.
 
-- input: `[READS / f"{sample}.{library}_{end}.fq.gz" for sample, library in SAMPLE_LIBRARY for end in (1, 2)]`
+- input: `[READS / f"{sample_id}.{library_id}_{end}.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY for end in (1, 2)]`
 
 ## Module `reference`
 
@@ -78,7 +78,7 @@ Recompress one host genome with bgzip, which samtools faidx needs
 - log: `HOST_GENOMES / "{genome}.log"`
 - benchmark: `HOST_GENOMES / "benchmark/{genome}.tsv"`
 - container: `reference` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`reference__hosts`**
 
@@ -116,7 +116,7 @@ Index one host genome for read mapping
 - log: `HOST_INDEX / "{genome}.log"`
 - benchmark: `HOST_INDEX / "benchmark/{genome}.tsv"`
 - container: `bowtie2` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`preprocess__bowtie2__map`**
 
@@ -134,8 +134,9 @@ Map one library against one host genome, as one step of the decontamination chai
 - params: `sort_memory=params["preprocess"]["bowtie2"]["samtools"]["mem_per_thread"]`
 - params: `rg_id=compose_rg_id`
 - params: `rg_extra=compose_rg_extra`
+- params: `compression=COMPRESSION_TEMP`
 - container: `bowtie2` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`preprocess__bowtie2__extract_nonhost__run`**
 
@@ -148,13 +149,13 @@ Write the read pairs with neither mate on this host genome to FASTQ, for the nex
 - output: `reverse_=temp(HOST_MAPPING / "non{genome}" / f"{LIBRARY}_2.fq.gz")`
 - log: `HOST_MAPPING / "non{genome}" / f"{LIBRARY}.log"`
 - benchmark: `HOST_MAPPING / "benchmark/non{genome}" / f"{LIBRARY}.tsv"`
-- params: `sort_tmpdir=lambda wc: f"./samtools_sort_tmp/{wc.sample_id}.{wc.library_id}"`
+- params: `compression=COMPRESSION`
 - container: `bowtie2` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`preprocess__store_final_fastq`**
 
-Copy the fully preprocessed reads (post-decontamination, or post-fastp if no hosts) to their final path
+Copy the fully preprocessed reads (after the last host, or after fastp without hosts) to their final place A copy and not a hard link, though a link would take no time and no space: after a job, Snakemake sets the time of its outputs to now, and with a link that is the time of the input too, as both are one file. Each rule that read the input before would then be older than its input, and run again at the next start (FastQC, and without hosts Kraken2). With both files in one job, the job itself fails for that reason ("Output ... has older modification time than input ...").
 
 - input: `forward_=reads_after_last_host(1)`
 - input: `reverse_=reads_after_last_host(2)`
@@ -163,7 +164,7 @@ Copy the fully preprocessed reads (post-decontamination, or post-fastp if no hos
 - log: `CLEAN_READS / "log" / f"{LIBRARY}.log"`
 - benchmark: `CLEAN_READS / "benchmark" / f"{LIBRARY}.tsv"`
 - container: `bowtie2` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`preprocess__bowtie2__extract_nonhost`**
 
@@ -202,8 +203,9 @@ Run fastp on one library
 - params: `extra=params["preprocess"]["fastp"]["extra"]`
 - params: `length_required=params["preprocess"]["fastp"]["length_required"]`
 - params: `work_prefix=lambda w: FASTP / f"{w.sample_id}.{w.library_id}_tmp"`
+- params: `compression=COMPRESSION`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`preprocess__fastp`**
 
@@ -255,7 +257,7 @@ Mapping statistics of one library on one host genome with samtools stats
 - log: `HOST_MAPPING / "{genome}" / f"{LIBRARY}.stats.log"`
 - benchmark: `HOST_MAPPING / "benchmark/{genome}" / f"{LIBRARY}.stats.tsv"`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`preprocess__samtools`**
 
@@ -288,7 +290,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate_extra`**
 
-Run the read-based annotation tools
+The tools of this module that `all` doesn't run: the genes of the nitrogen cycle (NCyc)
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -298,7 +300,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__diamond__assign`**
 
-Run Diamond with SHM/NVME staging if possible.
+Compare the reads of one library with a protein database (DIAMOND blastx), forward and reverse reads apart The database is copied to fast storage on the node if there is room (/dev/shm, else the local disk). Without room, the job stops and comes back with the next resource set, and only the last attempt reads the database where it is.
 
 - input: `forwards=CLEAN_FORWARD`
 - input: `reverses=CLEAN_REVERSE`
@@ -308,38 +310,31 @@ Run Diamond with SHM/NVME staging if possible.
 - log: `DIAMOND / "{diamond_db}_{sample_id}_{library_id}.log"`
 - benchmark: `DIAMOND / "benchmark/{diamond_db}_{sample_id}_{library_id}.tsv"`
 - params: `max_target_seqs=params["read_annotate"]["diamond"]["max-target-seqs"]`
-- params: `max_attempt=len(get_escalation_order("read_annotate__diamond__assign"))`
-- params: `in_folder=FASTP`
-- params: `out_folder=lambda w: DIAMOND / w.diamond_db`
-- params: `run_in_shm=config["diamond_shm"]`
-- params: `copy_dbs=config["copy_dbs"]`
-- params: `diamond_shm=DIAMONDSHM`
-- params: `diamond_nvme=DIAMONDNVME`
-- params: `diamond_db_shm=lambda w: os.path.join(DIAMONDSHM, w.diamond_db)`
-- params: `diamond_path=lambda w: os.path.basename(features["databases"]["diamond"][w.diamond_db])`
-- params: `diamond_db_nvme=lambda w: os.path.join(DIAMONDNVME, w.diamond_db)`
+- params: `run_in_shm=switch(config["diamond_shm"], "diamond_shm")`
+- params: `copy_dbs=switch(config["copy_dbs"], "copy_dbs")`
+- params: `fast_storage=FAST_STORAGE`
+- params: `local_storage=LOCAL_STORAGE`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`read_annotate__diamond__summarise`**
 
-Run R script to summarise Diamond results
+One table of all libraries from the hits against one database: summary_a.tsv and summary_b.tsv workflow/scripts/R/diamond_summary.R says what the two tables count. How it reads the names of the hits is a setting for each database, `read_annotate: diamond: names` in params.yaml.
 
-- input: `lambda w: [DIAMOND / w.diamond_db / f"{sample_id}.{library_id}_R1.out" for sample_id, library_id in SAMPLE_LIBRARY] + [DIAMOND / w.diamond_db / f"{sample_id}.{library_id}_R2.out" for sample_id, library_id in SAMPLE_LIBRARY]`
-- output: `DIAMOND / "{diamond_db}" / "summary_a.tsv"`
-- output: `DIAMOND / "{diamond_db}" / "summary_b.tsv"`
+- input: `hits=lambda w: [DIAMOND / w.diamond_db / f"{sample_id}.{library_id}_{end}.out" for end in ("R1", "R2") for sample_id, library_id in SAMPLE_LIBRARY]`
+- output: `a=DIAMOND / "{diamond_db}" / "summary_a.tsv"`
+- output: `b=DIAMOND / "{diamond_db}" / "summary_b.tsv"`
 - log: `DIAMOND / "{diamond_db}" / "read_annotate__diamond__summarise.log"`
-- benchmark: `DIAMOND / "{diamond_db}" / "benchmark_summarise.tsv"`
-- params: `script=lambda w: config["pipeline_folder"] + "workflow/scripts/downstream_scripts/create_featuretable_diamond_" + w.diamond_db + ".R"`
-- params: `project_folder=WD`
-- params: `database=lambda w: w.diamond_db`
-- params: `max_target_seqs=params["read_annotate"]["diamond"]["max-target-seqs"]`
+- benchmark: `DIAMOND / "benchmark/{diamond_db}.summarise.tsv"`
+- params: `script_folder=SCRIPT_FOLDER`
+- params: `names=lambda w: diamond_names("read_annotate", w.diamond_db)`
+- params: `best_hit_only=str(bool(params["read_annotate"]["diamond"]["max-target-seqs"])).upper()`
 - container: `r_report` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__diamond`**
 
-Run all Diamond steps
+The hits of every library against every DIAMOND database, and their summary tables
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -349,7 +344,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__humann__run`**
 
-Run HumanN3 over one sample
+Gene families and pathways of one library with HUMAnN, from its reads and its MetaPhlAn profile
 
 - input: `forward_=CLEAN_FORWARD`
 - input: `reverse_=CLEAN_REVERSE`
@@ -357,39 +352,46 @@ Run HumanN3 over one sample
 - input: `nt_dbs=features["databases"]["humann_nt_dbs"]`
 - input: `mp_out=METAPHLAN / "profiled" / "{sample_id}.{library_id}.txt"`
 - output: `humann_out=HUMANN / "{sample_id}.{library_id}_genefamilies.tsv"`
+- output: `pathabundance=HUMANN / "{sample_id}.{library_id}_pathabundance.tsv"`
+- output: `pathcoverage=HUMANN / "{sample_id}.{library_id}_pathcoverage.tsv"`
 - log: `HUMANN / "log" / "{sample_id}.{library_id}.log"`
 - benchmark: `HUMANN / "benchmark" / "{sample_id}.{library_id}.tsv"`
 - params: `folder=config["pipeline_folder"]`
 - params: `out_folder=HUMANN`
 - params: `out_name="{sample_id}.{library_id}"`
-- params: `save_disk=params["read_annotate"]["humann"].get("save_disk_space", "True")`
+- params: `save_disk=switch(params["read_annotate"]["humann"]["save_disk_space"], "read_annotate: humann: save_disk_space")`
 - params: `additional_options=params["read_annotate"]["humann"]["additional_options"]`
 - container: `humann` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`read_annotate__humann__condense`**
 
-Aggregate all the HumanN results into a single table
+One table of all libraries for the gene families, and one for the pathways (humann_join_tables) The tables have one row per feature and one column per library. humann_join_tables takes a folder and a part of the file names, so it gets a folder with links to the listed tables only, and not HUMAnN's folder with all it holds.
 
-- input: `genefamily_data=[HUMANN / f"{sample_id}.{library_id}_genefamilies.tsv" for sample_id, library_id in SAMPLE_LIBRARY]`
-- output: `HUMANN / "humann_genefamilies.tsv"`
+- input: `genefamilies=[HUMANN / f"{sample_id}.{library_id}_genefamilies.tsv" for sample_id, library_id in SAMPLE_LIBRARY]`
+- input: `pathabundance=[HUMANN / f"{sample_id}.{library_id}_pathabundance.tsv" for sample_id, library_id in SAMPLE_LIBRARY]`
+- output: `genefamilies=HUMANN / "humann_genefamilies.tsv"`
+- output: `pathabundance=HUMANN / "humann_pathabundance.tsv"`
 - log: `HUMANN / "humann.log"`
 - benchmark: `HUMANN / "benchmark/humann.tsv"`
-- params: `input_dir=HUMANN`
+- params: `out_folder=HUMANN`
 - container: `humann` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__humann`**
+
+The HUMAnN tables of every library, and the tables of all libraries together
 
 Target rule: it runs nothing itself and only asks for these files.
 
 - input: `rules.read_annotate__humann__condense.output`
+- input: `[HUMANN / f"{sample_id}.{library_id}_pathcoverage.tsv" for sample_id, library_id in SAMPLE_LIBRARY]`
 
 ### `read_annotate/kraken2.smk`
 
 **`read_annotate__kraken2__assign`**
 
-Classify every sample against one kraken2 database in a single job kraken2 has no way to keep the database resident across multiple single-sample invocations, so it's staged once onto fast local storage (/dev/shm, falling back to NVMe, falling back to running in place on the final retry) and every sample is classified against that one copy. The copy goes to a folder of the job's own and is removed however the job ends, except when it's killed with SIGKILL.
+Classify every sample against one kraken2 database in a single job Kraken2 can't keep a database in memory from one call to the next, so the database is copied once to fast storage on the node (/dev/shm, else the local disk, and on the last attempt it's read where it is), and every library is classified against that copy. The copy is in a folder of the job's own and is removed however the job ends, except when it's killed with SIGKILL. Kraken2 gets the libraries as fastp left them, with the reads of the hosts still in them, while the other tools of this module get the reads without the hosts.
 
 - input: `forwards=[FASTP / f"{sample_id}.{library_id}_1.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
 - input: `reverses=[FASTP / f"{sample_id}.{library_id}_2.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
@@ -398,16 +400,12 @@ Classify every sample against one kraken2 database in a single job kraken2 has n
 - output: `reports=[KRAKEN2 / "{kraken_db}" / f"{sample_id}.{library_id}.report" for sample_id, library_id in SAMPLE_LIBRARY]`
 - log: `KRAKEN2 / "{kraken_db}.log"`
 - benchmark: `KRAKEN2 / "benchmark/{kraken_db}.tsv"`
-- params: `max_attempt=len(get_escalation_order("read_annotate__kraken2__assign"))`
-- params: `nvme=esc_val("nvme", "read_annotate__kraken2__assign")`
-- params: `in_folder=FASTP`
 - params: `out_folder=lambda w: KRAKEN2 / w.kraken_db`
-- params: `run_in_shm=config["kraken2_shm"]`
-- params: `copy_dbs=config["copy_dbs"]`
-- params: `shm_dir=KRAKEN2SHM`
-- params: `nvme_dir=KRAKEN2NVME`
-- params: `db_shm=lambda w: os.path.join(KRAKEN2SHM, w.kraken_db)`
-- params: `db_nvme=lambda w: os.path.join(KRAKEN2NVME, w.kraken_db)`
+- params: `extra=params["read_annotate"]["kraken2"]["extra"]`
+- params: `run_in_shm=switch(config["kraken2_shm"], "kraken2_shm")`
+- params: `copy_dbs=switch(config["copy_dbs"], "copy_dbs")`
+- params: `shm_dir=FAST_STORAGE`
+- params: `nvme_dir=LOCAL_STORAGE`
 - container: `preprocess` (see `config/.docker.yml`)
 - escalation: full_node
 
@@ -423,15 +421,15 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__krona__visualize`**
 
-Create Krona plots for Kraken2 output.
+Draw the Kraken2 report of one library as a Krona chart
 
 - input: `KRAKEN2 / "{kraken_db}" / "{sample_id}.{library_id}.report"`
 - output: `KRONA / "{kraken_db}" / "{sample_id}.{library_id}.html"`
 - log: `KRONA / "{kraken_db}_{sample_id}.{library_id}.log"`
-- benchmark: `KRONA / "benchmark/{kraken_db}_{sample_id}.{library_id}bsk.tsv"`
+- benchmark: `KRONA / "benchmark/{kraken_db}_{sample_id}.{library_id}.tsv"`
 - params: `krona_db=features["databases"]["krona"]`
 - container: `krona` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`read_annotate__krona`**
 
@@ -445,7 +443,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__metaphlan__run`**
 
-Run metaphlan over one sample
+Taxonomic profile of one library with MetaPhlAn Without `metaphlan4_index` in features.yaml, MetaPhlAn takes the newest database that it finds in the folder, so the result depends on what is in the folder that day.
 
 - input: `forward_=CLEAN_FORWARD`
 - input: `reverse_=CLEAN_REVERSE`
@@ -455,8 +453,9 @@ Run metaphlan over one sample
 - log: `METAPHLAN / "log" / "{sample_id}.{library_id}.log"`
 - benchmark: `METAPHLAN / "benchmark" / "{sample_id}.{library_id}.tsv"`
 - params: `tmp=config["tmp_storage"]`
+- params: `index=(f"--index {features['databases']['metaphlan4_index']}" if features["databases"].get("metaphlan4_index") else "")`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`read_annotate__metaphlan__condense`**
 
@@ -466,11 +465,12 @@ Aggregate all the metaphlan results into a single table
 - output: `METAPHLAN / "metaphlan_profiled.tsv"`
 - log: `METAPHLAN / "metaphlan.log"`
 - benchmark: `METAPHLAN / "benchmark/metaphlan.tsv"`
-- params: `input_dir=METAPHLAN`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__metaphlan`**
+
+The MetaPhlAn profile of every library, as one table
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -480,35 +480,36 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__ncyc__prepare_input`**
 
-Create sample sheet for NCycDB Perl wrapper (runs all samples at once)
+Count the reads of every file, as NCycProfiler wants a table with the number of reads of each
 
 - input: `forwards=[CLEAN_READS / f"{sample_id}.{library_id}_1.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
 - input: `reverses=[CLEAN_READS / f"{sample_id}.{library_id}_2.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
 - output: `NCYC / "ncyc_samples.tsv"`
 - log: `NCYC / "log" / "ncyc_samples.log"`
 - benchmark: `NCYC / "benchmark" / "ncyc_samples.tsv"`
-- params: `folder=config["pipeline_folder"]`
-- params: `reads=CLEAN_READS`
-- params: `outdir=NCYC / "results"`
+- params: `script_folder=SCRIPT_FOLDER`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__ncyc__run`**
 
-Run NCycDB Perl wrapper on all samples
+Genes of the nitrogen cycle in the reads of all libraries (NCycProfiler with DIAMOND) NCycProfiler takes every file of a folder and writes DIAMOND's hits next to the reads first. So it gets a folder of this job's own with links to the listed reads, and not the folder of the clean reads with all it holds.
 
-- input: `NCYC / "ncyc_samples.tsv"`
+- input: `samples=NCYC / "ncyc_samples.tsv"`
+- input: `forwards=[CLEAN_READS / f"{sample_id}.{library_id}_1.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
+- input: `reverses=[CLEAN_READS / f"{sample_id}.{library_id}_2.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
 - output: `NCYC / "ncyc_results.tsv"`
 - log: `NCYC / "log" / "ncyc_run.log"`
 - benchmark: `NCYC / "benchmark" / "ncyc_run.tsv"`
-- params: `folder=config["pipeline_folder"]`
+- params: `script_folder=SCRIPT_FOLDER`
 - params: `outdir=NCYC`
-- params: `reads_dir=CLEAN_READS`
 - params: `faa=features["databases"]["ncyc"]`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`read_annotate__ncyc`**
+
+The table of the nitrogen cycle genes of all libraries
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -530,22 +531,23 @@ Estimate sequence coverage/diversity for one sample with Nonpareil Nonpareil onl
 - params: `X=params["read_annotate"]["nonpareil"]["X"]`
 - params: `tmp=config["tmp_storage"]`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`read_annotate__nonpareil__aggregate`**
 
-Aggregate all the nonpareil results into a single table
+One table with the summary of the Nonpareil curve of every library that has one
 
-- input: `[f"{NONPAREIL}/{sample_id}.{library_id}.npo" for sample_id, library_id in SAMPLE_LIBRARY]`
+- input: `[NONPAREIL / f"{sample_id}.{library_id}.npo" for sample_id, library_id in SAMPLE_LIBRARY]`
 - output: `NONPAREIL / "nonpareil.tsv"`
 - log: `NONPAREIL / "nonpareil.log"`
 - benchmark: `NONPAREIL / "benchmark/nonpareil.tsv"`
-- params: `input_dir=NONPAREIL`
 - params: `script_folder=SCRIPT_FOLDER`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__nonpareil`**
+
+The Nonpareil curve of every library, and the table of their summaries
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -555,7 +557,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__phyloflash__run`**
 
-Run PhyloFlash over one sample
+The 16S and 18S rRNA reads of one library and their taxonomy, with phyloFlash phyloFlash writes into the folder it is started in, so it runs in a folder of this job's own, and its files are moved to their place when it is done. Its names can have no dot, so the library is <sample>_<library> here.
 
 - input: `forward_=CLEAN_FORWARD`
 - input: `reverse_=CLEAN_REVERSE`
@@ -567,21 +569,22 @@ Run PhyloFlash over one sample
 - params: `lib="{sample_id}_{library_id}"`
 - params: `outdir=PHYLOFLASH`
 - container: `phyloflash` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`read_annotate__phyloflash__condense`**
 
-Aggregate all the PhyloFlash results into a single table
+The logs of phyloFlash for all libraries in one file
 
 - input: `phyloflash_logs=[PHYLOFLASH / f"{sample_id}_{library_id}.phyloFlash.log" for sample_id, library_id in SAMPLE_LIBRARY]`
 - output: `PHYLOFLASH / "phyloflash_all.log"`
 - log: `PHYLOFLASH / "phyloflash.log"`
 - benchmark: `PHYLOFLASH / "benchmark/phyloflash.tsv"`
-- params: `input_dir=PHYLOFLASH`
 - container: `phyloflash` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__phyloflash`**
+
+phyloFlash for every library, and the file with all its logs
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -603,7 +606,7 @@ Profile marker-gene taxonomy for one sample with SingleM SingleM's own docs reco
 - benchmark: `SINGLEM / "benchmark/pipe" / "{sample_id}.{library_id}.tsv"`
 - params: `tmp=config["tmp_storage"]`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`read_annotate__singlem__condense`**
 
@@ -616,7 +619,7 @@ Aggregate all the singlem results into a single table
 - benchmark: `SINGLEM / "benchmark/singlem.tsv"`
 - params: `input_dir=SINGLEM`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__singlem__microbial_fraction`**
 
@@ -630,7 +633,7 @@ Run singlem microbial_fraction over one sample
 - log: `SINGLEM / "microbial_fraction" / "{sample_id}.{library_id}.log"`
 - benchmark: `SINGLEM / "benchmark/microbial_fraction" / "{sample_id}.{library_id}.tsv"`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__singlem__aggregate_microbial_fraction`**
 
@@ -641,7 +644,7 @@ Aggregate all the microbial_fraction files into one tsv
 - log: `SINGLEM / "microbial_fraction.log"`
 - benchmark: `SINGLEM / "benchmark/microbial_fraction.tsv"`
 - container: `preprocess` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`read_annotate__singlem`**
 
@@ -656,7 +659,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__sylph_profile`**
 
-Run Sylph profiler
+The genomes of the database that are in one library, and their abundance, with sylph
 
 - input: `forwards=CLEAN_FORWARD`
 - input: `reverses=CLEAN_REVERSE`
@@ -665,11 +668,11 @@ Run Sylph profiler
 - log: `PRE_SYLPH / "{sample_id}.{library_id}.profiling_report.log"`
 - benchmark: `PRE_SYLPH / "benchmark/{sample_id}.{library_id}.tsv"`
 - container: `sylph` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`read_annotate__sylph`**
 
-Run Sylph
+The sylph profile of every library
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -695,12 +698,13 @@ Target rule: it runs nothing itself and only asks for these files.
 Bin the contigs of one assembly with CONCOCT, following the steps of its manual
 
 - input: `contigs=CONTIGS`
-- input: `alignments=assembly_alignments`
+- input: `bams=assembly_bams`
 - output: `directory(CONCOCT / "{assembly_id}")`
 - log: `CONCOCT / "{assembly_id}.log"`
 - benchmark: `CONCOCT / "benchmark/{assembly_id}.tsv"`
+- params: `compression=COMPRESSION`
 - container: `concoct` (see `config/.docker.yml`)
-- escalation: large
+- escalation: large, longrun, highmem_longrun
 
 **`assemble__concoct`**
 
@@ -722,8 +726,9 @@ Bin the contigs of one assembly with MaxBin2, using one abundance value per cont
 - log: `MAXBIN2 / "{assembly_id}.log"`
 - benchmark: `MAXBIN2 / "benchmark/{assembly_id}.tsv"`
 - params: `min_contig=params["assemble"]["maxbin"]["min_contig_len"]`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: large
+- escalation: large, longrun, highmem_longrun
 
 **`assemble__maxbin2`**
 
@@ -740,14 +745,15 @@ Target rule: it runs nothing itself and only asks for these files.
 Bin the contigs of one assembly with MetaBAT2, using each contig's depth in each library
 
 - input: `contigs=CONTIGS`
-- input: `alignments=assembly_alignments`
+- input: `bams=assembly_bams`
 - input: `indexes=assembly_alignment_indexes`
 - output: `directory(METABAT2 / "{assembly_id}")`
 - log: `METABAT2 / "{assembly_id}.log"`
 - benchmark: `METABAT2 / "benchmark/{assembly_id}.tsv"`
 - params: `min_contig=params["assemble"]["metabat"]["min_contig_len"]`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: large
+- escalation: large, longrun, highmem_longrun
 
 **`assemble__metabat2`**
 
@@ -768,7 +774,7 @@ Index the contigs of one assembly for read mapping
 - log: `ASSEMBLY_INDEX / "{assembly_id}.log"`
 - benchmark: `ASSEMBLY_INDEX / "benchmark/{assembly_id}.tsv"`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`assemble__bowtie2__build`**
 
@@ -793,8 +799,20 @@ Map one library against one assembly and sort it into the configured format
 - params: `sort_memory=params["assemble"]["samtools"]["mem"]`
 - params: `rg_id=compose_rg_id`
 - params: `rg_extra=compose_rg_extra`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
+
+**`assemble__bowtie2__bam`**
+
+The mapped reads of one library on one assembly as BAM, for the binners, which don't read CRAM CONCOCT and MetaBAT2 each made this file for themselves before, with the same command. It is removed when both are done. featureCounts has its own (contig_annotate__cram_to_bam), as it also counts the reads that didn't map.
+
+- input: `ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.{ALIGN_EXT}"`
+- output: `temp(ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.mapped.bam")`
+- log: `ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.mapped.log"`
+- benchmark: `ASSEMBLY_MAPPING / f"benchmark/{_LIBRARY_ON_ASSEMBLY}.mapped.tsv"`
+- container: `assemble` (see `config/.docker.yml`)
+- escalation: small, medium
 
 **`assemble__bowtie2`**
 
@@ -816,7 +834,7 @@ Write every refined bin of all assemblies to its own FASTA, the way dRep takes i
 - benchmark: `DREP / "benchmark/separate_bins.tsv"`
 - params: `script_folder=SCRIPT_FOLDER`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`assemble__drep__run`**
 
@@ -828,8 +846,9 @@ Dereplicate the bins of all assemblies into one set of genomes with dRep
 - log: `DREP / "drep.log"`
 - benchmark: `DREP / "benchmark/drep_run.tsv"`
 - params: `settings=params["assemble"]["drep"]`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`assemble__drep__catalogue`**
 
@@ -839,8 +858,9 @@ Concatenate the dereplicated genomes into the MAG catalogue
 - output: `MAG_CATALOGUE`
 - log: `DREP / "dereplicated_genomes.log"`
 - benchmark: `DREP / "benchmark/join_genomes.tsv"`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`assemble__drep`**
 
@@ -861,7 +881,7 @@ Predict the proteins of one assembly, with one prodigal per FASTA chunk
 - log: `_MAGSCOT_RUN / "prodigal.log"`
 - benchmark: `_MAGSCOT_RUN / "benchmark_prodigal.tsv"`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`assemble__magscot__hmmsearch`**
 
@@ -872,8 +892,9 @@ Search the proteins of one assembly against one marker gene set of MAGScoT (Pfam
 - output: `hits=_MAGSCOT_RUN / "{marker_set}.tblout.gz"`
 - log: `_MAGSCOT_RUN / "{marker_set}.log"`
 - benchmark: `_MAGSCOT_RUN / "benchmark_hmmsearch_{marker_set}.tsv"`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`assemble__magscot__marker_table`**
 
@@ -885,7 +906,7 @@ Write the marker gene hits in MAGScoT's format: protein, marker, e-value
 - log: `_MAGSCOT_RUN / "hmm.log"`
 - benchmark: `_MAGSCOT_RUN / "benchmark_join_hmms.tsv"`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`assemble__magscot__merge_contig_to_bin`**
 
@@ -898,11 +919,11 @@ List the contigs of every bin of the three binners: bin, contig, binner
 - log: `_MAGSCOT_RUN / "contigs_to_bin.log"`
 - benchmark: `_MAGSCOT_RUN / "benchmark_merge_contig_to_bin.tsv"`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`assemble__magscot__run`**
 
-Score and refine the bins of one assembly with MAGScoT A poor assembly can leave MAGScoT without any viable bin, which it reports by failing. That is no reason to stop the pipeline, so the rule carries on with empty tables in that case.
+Score and refine the bins of one assembly with MAGScoT A poor assembly can leave MAGScoT with nothing to refine. That is no reason to stop the pipeline, so the rule then goes on with empty tables, and a WARNING in the log says which case it was: no bin of any binner, no marker gene in the assembly, fewer contigs in bins than bins, bins of one binner only (MAGScoT then only scores them), or no bin with a score at the threshold. MAGScoT ends normally in all of them. If it ends with an error, something else is wrong, and the rule fails.
 
 - input: `contigs_to_bin=_MAGSCOT_RUN / "contigs_to_bin.tsv"`
 - input: `markers=_MAGSCOT_RUN / "hmm.tblout"`
@@ -917,7 +938,7 @@ Score and refine the bins of one assembly with MAGScoT A poor assembly can leave
 - params: `settings=params["assemble"]["magscot"]`
 - params: `script_folder=SCRIPT_FOLDER`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`assemble__magscot__label_contigs`**
 
@@ -930,8 +951,9 @@ Write the refined bin into the contig ids, keeping only the contigs that are in 
 - log: `_MAGSCOT_RUN / "magscot.rename.log"`
 - benchmark: `_MAGSCOT_RUN / "benchmark_rename.tsv"`
 - params: `script_folder=SCRIPT_FOLDER`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`assemble__magscot`**
 
@@ -945,7 +967,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`assemble__megahit__run`**
 
-Assemble the libraries of one assembly_id with MEGAHIT and give the contigs pipeline ids --force because Snakemake has already created the output folder, which MEGAHIT otherwise refuses to write into.
+Assemble the libraries of one assembly_id with MEGAHIT and give the contigs pipeline ids A failed attempt leaves MEGAHIT's folder behind. With --continue, the next attempt goes on from the last checkpoint in it, which saves days after a time limit. MEGAHIT then takes all options from that earlier attempt, also its memory and threads, so the folder is kept only if the reads and the settings are still the same. Without a checkpoint, MEGAHIT starts new, and needs --force to write into the folder that is there already. --memory: without it, MEGAHIT plans with 90% of the memory of the node, whatever the job got.
 
 - input: `forwards=assembly_reads(1)`
 - input: `reverses=assembly_reads(2)`
@@ -958,8 +980,9 @@ Assemble the libraries of one assembly_id with MEGAHIT and give the contigs pipe
 - params: `reverses=assembly_reads(2, separator=",")`
 - params: `settings=params["assemble"]["megahit"]`
 - params: `script_folder=SCRIPT_FOLDER`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: large
+- escalation: large, longrun, highmem_longrun
 
 **`assemble__megahit`**
 
@@ -986,8 +1009,9 @@ Assemble the pooled libraries of one assembly_id with metaSPAdes and give the co
 - params: `workdir=lambda w: METASPADES / w.assembly_id`
 - params: `settings=params["assemble"]["metaspades"]`
 - params: `script_folder=SCRIPT_FOLDER`
+- params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: large
+- escalation: large, longrun, highmem_longrun
 
 **`assemble__metaspades`**
 
@@ -1022,7 +1046,7 @@ Index the MAG catalogue for read mapping
 - log: `MAG_INDEX / "dereplicated_genomes.log"`
 - benchmark: `MAG_INDEX / "benchmark/dereplicated_genomes.tsv"`
 - container: `bowtie2` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`quantify__bowtie2__map`**
 
@@ -1037,10 +1061,11 @@ Map one library against the MAG catalogue
 - log: `MAG_MAPPING / f"{LIBRARY}.log"`
 - benchmark: `MAG_MAPPING / f"benchmark/{LIBRARY}.tsv"`
 - params: `sort_memory=params["quantify"]["samtools"]["mem"]`
+- params: `compression=COMPRESSION`
 - params: `rg_id=compose_rg_id`
 - params: `rg_extra=compose_rg_extra`
 - container: `bowtie2` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`quantify__bowtie2`**
 
@@ -1054,30 +1079,33 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`quantify__coverm__genome__run`**
 
-CoverM values of the MAGs in one library, for one method
+CoverM values of the MAGs in one library: one table with a column per method CoverM gives all methods in one reading of the alignment, in the order they are written. Before, every method was a job of its own that read the alignment again.
 
 - input: `alignment=MAG_CRAM`
 - input: `index=MAG_CRAI`
 - input: `catalogue=MAG_CATALOGUE`
 - input: `fai=MAG_CATALOGUE_FAI`
-- output: `COVERM / "genome" / "{method}" / f"{LIBRARY}.tsv"`
-- log: `COVERM / "genome" / "{method}" / f"{LIBRARY}.log"`
-- benchmark: `COVERM / "genome" / "{method}" / "benchmark" / f"{LIBRARY}.tsv"`
+- output: `COVERM / "genome" / f"{LIBRARY}.tsv"`
+- log: `COVERM / "genome" / f"{LIBRARY}.log"`
+- benchmark: `COVERM / "genome" / "benchmark" / f"{LIBRARY}.tsv"`
 - params: `settings=params["quantify"]["coverm"]["genome"]`
+- params: `methods=coverm_methods("genome")`
+- params: `filters=coverm_filters("genome")`
 - container: `quantify` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`quantify__coverm__genome_aggregate`**
 
-Join the genome-level tables of all libraries for one method
+The genome-level values of one method for all libraries: a row per MAG, a column per library
 
 - input: `coverm_library_tables("genome")`
 - output: `COVERM / "genome.{method}.tsv"`
 - log: `COVERM / "genome.{method}.log"`
 - benchmark: `COVERM / "benchmark_genome.{method}.tsv"`
 - params: `script_folder=SCRIPT_FOLDER`
+- params: `methods=",".join(coverm_methods("genome"))`
 - container: `quantify` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`quantify__coverm__genome`**
 
@@ -1085,33 +1113,36 @@ Run genome-level CoverM for every configured method
 
 Target rule: it runs nothing itself and only asks for these files.
 
-- input: `expand(COVERM / "genome.{method}.tsv", method=params["quantify"]["coverm"]["genome"]["methods"])`
+- input: `expand(COVERM / "genome.{method}.tsv", method=coverm_methods("genome"))`
 
 **`quantify__coverm__contig_one`**
 
-CoverM values of the catalogue's contigs in one library, for one method
+CoverM values of the catalogue's contigs in one library: one table with a column per method
 
 - input: `alignment=MAG_CRAM`
 - input: `index=MAG_CRAI`
 - input: `catalogue=MAG_CATALOGUE`
 - input: `fai=MAG_CATALOGUE_FAI`
-- output: `COVERM / "contig" / "{method}" / f"{LIBRARY}.tsv"`
-- log: `COVERM / "contig" / "{method}" / f"{LIBRARY}.log"`
-- benchmark: `COVERM / "contig" / "{method}" / "benchmark" / f"{LIBRARY}.tsv"`
+- output: `COVERM / "contig" / f"{LIBRARY}.tsv"`
+- log: `COVERM / "contig" / f"{LIBRARY}.log"`
+- benchmark: `COVERM / "contig" / "benchmark" / f"{LIBRARY}.tsv"`
+- params: `methods=coverm_methods("contig")`
+- params: `filters=coverm_filters("contig")`
 - container: `quantify` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`quantify__coverm__contig_aggregate`**
 
-Join the contig-level tables of all libraries for one method
+The contig-level values of one method for all libraries: a row per contig, a column per library
 
 - input: `coverm_library_tables("contig")`
 - output: `COVERM / "contig.{method}.tsv"`
 - log: `COVERM / "contig.{method}.log"`
 - benchmark: `COVERM / "benchmark_contig.{method}.tsv"`
 - params: `script_folder=SCRIPT_FOLDER`
+- params: `methods=",".join(coverm_methods("contig"))`
 - container: `quantify` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`quantify__coverm__contig`**
 
@@ -1119,7 +1150,7 @@ Run contig-level CoverM for every configured method
 
 Target rule: it runs nothing itself and only asks for these files.
 
-- input: `expand(COVERM / "contig.{method}.tsv", method=params["quantify"]["coverm"]["contig"]["methods"])`
+- input: `expand(COVERM / "contig.{method}.tsv", method=coverm_methods("contig"))`
 
 **`quantify__coverm`**
 
@@ -1144,7 +1175,7 @@ Mapping statistics of one library on the MAG catalogue with samtools stats
 - log: `MAG_MAPPING / f"{LIBRARY}.stats.log"`
 - benchmark: `MAG_MAPPING / f"benchmark/{LIBRARY}.stats.tsv"`
 - container: `quantify` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`quantify__samtools`**
 
@@ -1175,43 +1206,44 @@ Target rule: it runs nothing itself and only asks for these files.
 - input: `rules.mag_annotate__dram_mags.input`
 - input: `rules.mag_annotate__proteinortho.output`
 - input: `rules.mag_annotate__phylophlan.output`
+- input: `rules.mag_annotate__summary.input`
 - input: `PIPELINE_REPORT / "mag_annotate.pdf"`
 
 ### `mag_annotate/bakta.smk`
 
 **`mag_annotate__bakta`**
 
-Run Bakta over the dereplicated mags
+Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With --meta in mag_annotate: bakta: additional_options of the params file it uses its model for metagenomes instead. Bakta always keeps a log of its own, bakta.log, next to its results. Two programs that write the same file overwrite each other, so the log of this rule, with what Bakta prints, has another name.
 
 - input: `contigs=MAG_CATALOGUE`
 - output: `tsv=BAKTA / "bakta.tsv"`
 - output: `faa=BAKTA / "bakta.faa"`
-- log: `BAKTA / "bakta.log"`
+- log: `BAKTA / "bakta.run.log"`
 - benchmark: `BAKTA / "benchmark.tsv"`
 - params: `out_dir=BAKTA`
 - params: `db=features["databases"]["bakta"]`
 - params: `options=params["mag_annotate"]["bakta"]["additional_options"]`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`mag_annotate__bakta_mags__run`**
 
-Run Bakta over the binned contigs of one assembly An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file.
+Run Bakta over the binned contigs of one assembly, so the bins before dereplication An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file. Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta.
 
 - input: `contigs=MAGSCOT / "{assembly_id}.fa.gz"`
 - output: `tsv=BAKTAMAG / "bakta_{assembly_id}.tsv"`
 - output: `faa=BAKTAMAG / "bakta_{assembly_id}.faa"`
-- log: `BAKTAMAG / "bakta_{assembly_id}.log"`
+- log: `BAKTAMAG / "bakta_{assembly_id}.run.log"`
 - benchmark: `BAKTAMAG / "benchmark_{assembly_id}.tsv"`
 - params: `out_dir=BAKTAMAG`
 - params: `db=features["databases"]["bakta"]`
 - params: `options=params["mag_annotate"]["bakta"]["additional_options"]`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`mag_annotate__bakta_mags`**
 
-Run Bakta over the dereplicated mags
+Run Bakta over the binned contigs of every assembly
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1221,7 +1253,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`mag_annotate__camper__annotate`**
 
-Annotate dereplicate genomes with CAMPER
+Annotate the genes that DRAM found in the MAG catalogue with CAMPER, and summarize them
 
 - input: `genes=DRAM / "annotate" / "genes.faa"`
 - input: `annotation=DRAM / "annotate" / "annotations.tsv"`
@@ -1231,13 +1263,13 @@ Annotate dereplicate genomes with CAMPER
 - benchmark: `CAMPER / "benchmark.tsv"`
 - params: `camper_dir=CAMPER`
 - params: `camper_db=features["databases"]["camper"]`
-- params: `nvme=config["nvme_storage"]`
+- params: `local_storage=LOCAL_STORAGE`
 - container: `camper` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`mag_annotate__camper`**
 
-Run CAMPER on dereplicated genomes.
+Run CAMPER on the MAG catalogue
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1255,7 +1287,7 @@ Assess genome completeness/contamination of the dereplicated MAGs with CheckM2
 - log: `CHECKM2 / "quality_report.log"`
 - benchmark: `CHECKM2 / "benchmark.tsv"`
 - container: `checkm2` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`mag_annotate__checkm2`**
 
@@ -1282,7 +1314,7 @@ Annotate the dereplicated genome catalogue with DRAM
 - benchmark: `DRAM / "benchmark_annotate.tsv"`
 - params: `dram_config=config["dram-config"]`
 - container: `dram` (see `config/.docker.yml`)
-- escalation: large_nvme
+- escalation: large_nvme, highmem
 
 **`mag_annotate__fix_dram_annotations_scaffold`**
 
@@ -1291,9 +1323,10 @@ Patch up DRAM's annotation table (see fix_annotations.py) before distillation
 - input: `_DRAM_TABLES / "annotations.tsv"`
 - output: `_DRAM_TABLES / "annotations.fixed.tsv"`
 - log: `DRAM / "fix_annotation.log"`
+- benchmark: `DRAM / "benchmark_fix_annotation.tsv"`
 - params: `script_folder=SCRIPT_FOLDER`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: default
+- escalation: small, medium
 
 **`mag_annotate__dram__distill`**
 
@@ -1311,7 +1344,7 @@ Summarize the annotated genomes into DRAM's genome/metabolism reports
 - benchmark: `DRAM / "benchmark_distill.tsv"`
 - params: `dram_config=config["dram-config"]`
 - container: `dram` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`mag_annotate__dram`**
 
@@ -1338,7 +1371,7 @@ Annotate the binned contigs of one assembly with DRAM DRAM drops contigs under 2
 - params: `tables=lambda wildcards: DRAMMAG / wildcards.assembly_id / "annotate"`
 - params: `min_contig_size=2500`
 - container: `dram` (see `config/.docker.yml`)
-- escalation: large_nvme
+- escalation: large_nvme, highmem
 
 **`mag_annotate__fix_dram_mag_annotations_scaffold`**
 
@@ -1347,9 +1380,10 @@ Patch up DRAM's annotation table (see fix_annotations.py) before distillation
 - input: `_DRAM_ASSEMBLY_TABLES / "annotations.tsv"`
 - output: `_DRAM_ASSEMBLY_TABLES / "annotations.fixed.tsv"`
 - log: `DRAMMAG / "{assembly_id}_fix_annotation.log"`
+- benchmark: `_DRAM_ASSEMBLY / "benchmark_fix_annotation.tsv"`
 - params: `script_folder=SCRIPT_FOLDER`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`mag_annotate__dram_mag__distill`**
 
@@ -1367,21 +1401,29 @@ Summarize the annotated contigs of one assembly into DRAM's genome/metabolism re
 - params: `dram_config=config["dram-config"]`
 - params: `assembly_folder=lambda wildcards: DRAMMAG / wildcards.assembly_id`
 - container: `dram` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`mag_annotate__dram_mags`**
 
-Run DRAM over the sample-wise mags
+Run DRAM over the binned contigs of every assembly, so the bins before dereplication
 
 Target rule: it runs nothing itself and only asks for these files.
 
 - input: `expand(_DRAM_ASSEMBLY / "genome_stats.tsv", assembly_id=ASSEMBLIES)`
 
+**`mag_annotate__dram_mag`**
+
+The same as mag_annotate__dram_mags, under the name that the rules of this tool have (<module>__<tool>)
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.mag_annotate__dram_mags.input`
+
 ### `mag_annotate/eggnog.smk`
 
 **`mag_annotate__eggnog`**
 
-Run eggnog over the dereplicated mags
+Annotate the MAG catalogue with eggNOG-mapper, which also finds the genes (Prodigal, in its metagenome mode)
 
 - input: `contigs=MAG_CATALOGUE`
 - output: `directory(EGGNOG)`
@@ -1390,10 +1432,10 @@ Run eggnog over the dereplicated mags
 - params: `out_dir=EGGNOG`
 - params: `db=features["databases"]["eggnog"]`
 - params: `prefix="eggnog"`
-- params: `tmp_dir=lambda wc: f"{config['tmp_storage']}/mag_annotate__eggnog"`
-- params: `copy_dbs=config["copy_dbs"]`
+- params: `tmp_storage=config["tmp_storage"]`
+- params: `copy_dbs=switch(config["copy_dbs"], "copy_dbs")`
 - container: `eggnog` (see `config/.docker.yml`)
-- escalation: large_nvme
+- escalation: large_nvme, highmem
 
 ### `mag_annotate/gtdbtk.smk`
 
@@ -1408,7 +1450,7 @@ Place the MAGs in the GTDB taxonomy with the classify workflow of GTDB-Tk
 - log: `GTDBTK / "gtdbtk_classify.log"`
 - benchmark: `GTDBTK / "benchmark.tsv"`
 - container: `gtdbtk` (see `config/.docker.yml`)
-- escalation: large
+- escalation: large, longrun, highmem_longrun
 
 **`mag_annotate__gtdbtk`**
 
@@ -1422,7 +1464,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`mag_annotate__phylophlan`**
 
-Run phylophlan for the dereplicated genomes
+Assign every dereplicated genome to its closest species-level genome bin (SGB) with PhyloPhlAn
 
 - input: `MAG_GENOMES`
 - output: `folder=directory(PHYLOPHLAN / "SGB")`
@@ -1433,7 +1475,7 @@ Run phylophlan for the dereplicated genomes
 - params: `database=phylophlan_sgb_database("name")`
 - params: `database_folder=phylophlan_sgb_database("folder")`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 ### `mag_annotate/proteinortho.smk`
 
@@ -1447,7 +1489,7 @@ Run Proteinortho over the proteins that Bakta found in each assembly Assemblies 
 - benchmark: `PROTEINORTHO / "benchmark.tsv"`
 - params: `outdir=PROTEINORTHO`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 ### `mag_annotate/quast.smk`
 
@@ -1460,7 +1502,32 @@ Assembly statistics of the MAG catalogue with QUAST
 - log: `QUAST / "quast.log"`
 - benchmark: `QUAST / "benchmark.tsv"`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
+
+### `mag_annotate/summary.smk`
+
+**`mag_annotate__summary__table`**
+
+One table with a line per MAG: where it is from, size, quality, taxonomy, rRNA and tRNA genes The facts are from the genomes themselves, CheckM2, GTDB-Tk and DRAM, which each write the name of a genome in their own way. workflow/scripts/mag_summary.py describes the columns.
+
+- input: `genomes=MAG_GENOMES`
+- input: `checkm2=CHECKM2 / "quality_report.tsv"`
+- input: `gtdbtk=GTDBTK / "gtdbtk.summary.tsv"`
+- input: `dram=DRAM / "genome_stats.tsv"`
+- output: `MAG_SUMMARY / "mags.tsv"`
+- log: `MAG_SUMMARY / "mags.log"`
+- benchmark: `MAG_SUMMARY / "benchmark.tsv"`
+- params: `script_folder=SCRIPT_FOLDER`
+- container: `assemble` (see `config/.docker.yml`)
+- escalation: small, medium
+
+**`mag_annotate__summary`**
+
+The table of all MAGs
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.mag_annotate__summary__table.output`
 
 ## Module `contig_annotate`
 
@@ -1468,7 +1535,7 @@ Assembly statistics of the MAG catalogue with QUAST
 
 **`contig_annotate`**
 
-Annotate on contig level
+Predict the genes of every assembly, annotate them, and count the reads in them
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1482,6 +1549,8 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate_extra`**
 
+The tools of contig_annotate that only run when asked for: NCyc
+
 Target rule: it runs nothing itself and only asks for these files.
 
 - input: `rules.contig_annotate__ncyc.input`
@@ -1490,7 +1559,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate__camper__annotate`**
 
-Annotate dereplicate genomes with CAMPER
+Annotate the proteins of one assembly with CAMPER, and summarize them
 
 - input: `fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa"`
 - output: `annotation=CONTIG_CAMPER / "{assembly_id}" / "annotations.tsv"`
@@ -1500,14 +1569,13 @@ Annotate dereplicate genomes with CAMPER
 - params: `camper_dir=CONTIG_CAMPER`
 - params: `out_dir=lambda wildcards: f"{CONTIG_CAMPER}/{wildcards.assembly_id}"`
 - params: `camper_db=features["databases"]["camper"]`
-- params: `nvme=config["nvme_storage"]`
-- params: `sample=lambda wildcards: f"{wildcards.assembly_id}"`
+- params: `local_storage=LOCAL_STORAGE`
 - container: `camper` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`contig_annotate__camper`**
 
-Run CAMPER on contig gene sequences.
+Run CAMPER on the proteins of every assembly
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1517,54 +1585,48 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate__diamond__assign`**
 
-Run Diamond with SHM/NVME staging if possible.
+Compare the predicted proteins of one assembly with a protein database (DIAMOND blastp) The database is copied to fast storage on the node if there is room (/dev/shm, else the local disk). Without room, the job stops and comes back with the next resource set, and only the last attempt reads the database where it is.
 
 - input: `fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa"`
 - input: `database=lambda w: features["databases"]["diamond_contig_protein"][w.diamond_db]`
 - output: `CONTIG_DIAMOND / "{diamond_db}" / "{assembly_id}.out"`
 - log: `CONTIG_DIAMOND / "{diamond_db}_{assembly_id}.log"`
 - benchmark: `CONTIG_DIAMOND / "benchmark/{diamond_db}_{assembly_id}.tsv"`
-- params: `max_attempt=len(get_escalation_order("contig_annotate__diamond__assign"))`
-- params: `in_folder=FASTP`
-- params: `out_folder=lambda w: CONTIG_DIAMOND / w.diamond_db`
-- params: `run_in_shm=config["diamond_shm"]`
-- params: `copy_dbs=config["copy_dbs"]`
-- params: `diamond_shm=DIAMONDSHM`
-- params: `diamond_nvme=DIAMONDNVME`
-- params: `diamond_db_shm=lambda w: os.path.join(DIAMONDSHM, w.diamond_db)`
-- params: `diamond_path=lambda w: os.path.basename(features["databases"]["diamond_contig_protein"][w.diamond_db])`
-- params: `diamond_db_nvme=lambda w: os.path.join(DIAMONDNVME, w.diamond_db)`
+- params: `run_in_shm=switch(config["diamond_shm"], "diamond_shm")`
+- params: `copy_dbs=switch(config["copy_dbs"], "copy_dbs")`
+- params: `fast_storage=FAST_STORAGE`
+- params: `local_storage=LOCAL_STORAGE`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`contig_annotate__diamond__summarise`**
 
-Run R script to summarise Diamond results
+One table of all assemblies from the hits against one database: summary_a.tsv and summary_b.tsv workflow/scripts/R/diamond_summary.R says what the two tables count. How it reads the names of the hits is a setting for each database, `contig_annotate: diamond: names` in params.yaml.
 
-- input: `lambda w: [CONTIG_DIAMOND / w.diamond_db / f"{assembly_id}.out" for assembly_id in ASSEMBLIES]`
-- output: `CONTIG_DIAMOND / "{diamond_db}" / "summary_a.tsv"`
-- output: `CONTIG_DIAMOND / "{diamond_db}" / "summary_b.tsv"`
+- input: `hits=lambda w: [CONTIG_DIAMOND / w.diamond_db / f"{assembly_id}.out" for assembly_id in ASSEMBLIES]`
+- output: `a=CONTIG_DIAMOND / "{diamond_db}" / "summary_a.tsv"`
+- output: `b=CONTIG_DIAMOND / "{diamond_db}" / "summary_b.tsv"`
 - log: `CONTIG_DIAMOND / "{diamond_db}" / "contig_annotate__diamond__summarise.log"`
-- benchmark: `CONTIG_DIAMOND / "{diamond_db}" / "benchmark_summarise.tsv"`
-- params: `script=lambda w: config["pipeline_folder"] + "workflow/scripts/downstream_scripts/create_featuretable_diamond_" + w.diamond_db + ".R"`
-- params: `project_folder=WD`
-- params: `database=lambda w: w.diamond_db`
+- benchmark: `CONTIG_DIAMOND / "benchmark/{diamond_db}.summarise.tsv"`
+- params: `script_folder=SCRIPT_FOLDER`
+- params: `names=lambda w: diamond_names("contig_annotate", w.diamond_db)`
+- params: `best_hit_only="TRUE"`
 - container: `r_report` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`contig_annotate__diamond`**
 
-Run all Diamond steps
+The hits of every assembly's proteins against every DIAMOND database for proteins, and their summary tables
 
 Target rule: it runs nothing itself and only asks for these files.
 
-- input: `[CONTIG_DIAMOND / diamond_db / f"{assembly_id}.out" for assembly_id in ASSEMBLIES for diamond_db in features["databases"]["diamond_contig_protein"]]`
+- input: `[CONTIG_DIAMOND / diamond_db / f"{assembly_id}.out" for assembly_id in ASSEMBLIES for diamond_db in features["databases"]["diamond_contig_protein"]] + [CONTIG_DIAMOND / diamond_db / f"summary_{table}.tsv" for diamond_db in features["databases"]["diamond_contig_protein"] for table in ("a", "b")]`
 
 ### `contig_annotate/eggnog.smk`
 
 **`contig_annotate__eggnog_find_homology`**
 
-Find homolog genes in data (EGGNOG).
+Search one chunk of proteins in the eggNOG database (eggNOG-mapper with DIAMOND, without annotation)
 
 - input: `folder=CONTIG_PRODIGAL / "{assembly_id}/Chunks/"`
 - input: `files=CONTIG_PRODIGAL / "{assembly_id}/Chunks/prodigal.chunk.{i}"`
@@ -1572,42 +1634,44 @@ Find homolog genes in data (EGGNOG).
 - log: `CONTIG_EGGNOG / "{assembly_id}/Chunks/prodigal.chunk.{i}.log"`
 - benchmark: `CONTIG_EGGNOG / "{assembly_id}/Chunks/benchmark_homology.{i}.tsv"`
 - params: `folder=lambda wildcards: CONTIG_EGGNOG / f"{wildcards.assembly_id}/Chunks/"`
-- params: `tmp=config["nvme_storage"]`
+- params: `local_storage=LOCAL_STORAGE`
 - params: `out="prodigal.chunk.{i}"`
 - params: `fa=features["databases"]["eggnog"]`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`contig_annotate__eggnog_orthology_chunk`**
 
-Annotate eggnog hits table per chunk (EGGNOG) using /dev/shm for speed. The chunk jobs on a node share one copy of the DB, guarded by flock and a count of the jobs using it, and the last job removes it.
+Annotate eggNOG-mapper's hits of one chunk, with the database in /dev/shm for speed The chunk jobs on a node share one copy of the database, guarded by flock and a count of the jobs using it, and the last job removes it.
 
 - input: `seed=CONTIG_EGGNOG / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.seed_orthologs"`
 - output: `annotation=CONTIG_EGGNOG / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.annotations"`
-- output: `done=CONTIG_EGGNOG / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.annotations.done"`
 - log: `CONTIG_EGGNOG / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.annotations.log"`
 - benchmark: `CONTIG_EGGNOG / "{assembly_id}/Chunks/benchmark_orthology.{i}.tsv"`
 - params: `fa=features["databases"]["eggnog"]`
 - params: `out=lambda wc: f"prodigal.chunk.{wc.i}"`
 - params: `outdir=lambda wc: CONTIG_EGGNOG / f"{wc.assembly_id}/Chunks"`
-- params: `run_in_shm=config["eggnog_shm"]`
-- params: `copy_dbs=config["copy_dbs"]`
+- params: `run_in_shm=switch(config["eggnog_shm"], "eggnog_shm")`
+- params: `copy_dbs=switch(config["copy_dbs"], "copy_dbs")`
 - params: `shm=config["shm_storage"]`
 - params: `nvme=config["nvme_storage"]`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: large_nvme
+- escalation: large_nvme, highmem
 
 **`contig_annotate__eggnog_merge_annotations`**
+
+Join eggNOG-mapper's annotations of all chunks of one assembly, in the order of the proteins Every chunk can start with the line that names the columns (#query ...). Only the first of them is kept.
 
 - input: `contig_annotate_aggregate_annotations_eggnog_search`
 - output: `CONTIG_EGGNOG / "{assembly_id}/eggnog_output.emapper.annotations"`
 - log: `CONTIG_EGGNOG / "{assembly_id}/eggnog_output.emapper.annotations.log"`
 - benchmark: `CONTIG_EGGNOG / "{assembly_id}/benchmark_merge_annotations.tsv"`
-- escalation: default
+- container: `mag_annotate` (see `config/.docker.yml`)
+- escalation: small, medium
 
 **`contig_annotate__eggnog`**
 
-Run eggnog on all assemblies
+Annotate the proteins of every assembly with eggNOG-mapper
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1617,7 +1681,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate__eggnog7__run`**
 
-Run the eggnog annotator for version 7
+Annotate the proteins of one assembly with the eggNOG 7 database (DIAMOND, then eggnog7_annotator.sh)
 
 - input: `fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa"`
 - output: `CONTIG_EGGNOG7 / "{assembly_id}/{assembly_id}.eggnog.tsv.gz"`
@@ -1626,13 +1690,13 @@ Run the eggnog annotator for version 7
 - params: `sample=lambda wildcards: f"{wildcards.assembly_id}"`
 - params: `out=CONTIG_EGGNOG7`
 - params: `db=features["databases"]["eggnog7"]`
-- params: `folder=config["pipeline_folder"]`
+- params: `script_folder=SCRIPT_FOLDER`
 - container: `eggnog` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`contig_annotate__eggnog7`**
 
-Run eggnog on all assemblies
+Annotate the proteins of every assembly with eggNOG 7
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1642,28 +1706,30 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate__cram_to_bam`**
 
-Create temporary bam-files for quantification
+The alignment of one library as BAM, as featureCounts doesn't read CRAM. Removed when featureCounts is done
 
 - input: `ASSEMBLY_MAPPING / "{assembly_id}.{sample_id}.{library_id}.cram"`
 - output: `temp(ASSEMBLY_MAPPING / "{assembly_id}.{sample_id}.{library_id}.bam")`
 - log: `log=ASSEMBLY_MAPPING / "{assembly_id}.{sample_id}.{library_id}.cramToBam.log"`
+- benchmark: `ASSEMBLY_MAPPING / "benchmark/{assembly_id}.{sample_id}.{library_id}.cramToBam.tsv"`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`contig_annotate__featurecounts__run`**
 
-Quantify the mapped assembly reads in predicted genes (featureCounts).
+Count the read pairs of one library in the genes that Prodigal predicted on its assembly (featureCounts) -p counts read pairs in the version of the image, 2.0.1. From 2.0.2 on, featureCounts wants --countReadPairs for that, and -p alone counts single reads. So the options change together with the image.
 
 - input: `bam=ASSEMBLY_MAPPING / "{assembly_id}.{sample_id}.{library_id}.bam"`
 - input: `gtf=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.gtf"`
 - output: `file=CONTIG_FEATURECOUNTS / "{assembly_id}/{assembly_id}_{sample_id}.{library_id}.prodigal_fc.txt"`
 - log: `CONTIG_FEATURECOUNTS / "{assembly_id}/{assembly_id}_{sample_id}.{library_id}.prodigal_fc.log"`
+- benchmark: `CONTIG_FEATURECOUNTS / "benchmark/{assembly_id}_{sample_id}.{library_id}.tsv"`
 - container: `subread` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`contig_annotate__featurecounts`**
 
-Quantify all samples for all the assemblies that they belong to
+Count the reads of every library in the genes of every assembly it belongs to
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1673,7 +1739,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate__hmmer__assign`**
 
-Run HMMER.
+Search the proteins of one assembly with the profiles of one HMMER database (hmmsearch)
 
 - input: `fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa"`
 - input: `database=lambda w: features["databases"]["hmmer"][w.hmmer_db]`
@@ -1687,11 +1753,11 @@ Run HMMER.
 - params: `out_folder=lambda w: CONTIG_HMMER / w.hmmer_db`
 - params: `domt=lambda w: params["contig_annotate"]["hmmer"]["domt"].get(w.hmmer_db, params["contig_annotate"]["hmmer"]["domt"]["fallback"])`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium_nvme
+- escalation: medium_nvme, large_nvme
 
 **`contig_annotate__hmmer`**
 
-Run all HMMER steps
+Search the proteins of every assembly with every HMMER database of features.yaml
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1701,34 +1767,34 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate__ncyc__prepare_input`**
 
-Create sample sheet for NCycDB Perl wrapper (runs all samples at once)
+Count the proteins of every assembly, as NCycProfiler wants a table with the number of sequences of each file
 
 - input: `[CONTIG_PRODIGAL / f"{assembly_id}/{assembly_id}.prodigal.fa" for assembly_id in ASSEMBLIES]`
 - output: `CONTIG_NCYC / "ncyc_samples.tsv"`
 - log: `CONTIG_NCYC / "log" / "ncyc_samples.log"`
 - benchmark: `CONTIG_NCYC / "benchmark" / "ncyc_samples.tsv"`
-- params: `folder=config["pipeline_folder"]`
-- params: `input_dir=CONTIG_NCYC / "input"`
-- params: `outdir=NCYC / "results"`
+- params: `script_folder=SCRIPT_FOLDER`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`contig_annotate__ncyc__run`**
 
-Run NCycDB Perl wrapper on all samples from prodigal
+Genes of the nitrogen cycle among the proteins of all assemblies (NCycProfiler with DIAMOND) NCycProfiler takes every file of a folder and writes DIAMOND's hits next to them first. So it gets a folder of this job's own with links to the listed files, as for the reads (read_annotate__ncyc__run).
 
-- input: `CONTIG_NCYC / "ncyc_samples.tsv"`
+- input: `samples=CONTIG_NCYC / "ncyc_samples.tsv"`
+- input: `proteins=[CONTIG_PRODIGAL / f"{assembly_id}/{assembly_id}.prodigal.fa" for assembly_id in ASSEMBLIES]`
 - output: `CONTIG_NCYC / "ncyc_results.tsv"`
 - log: `CONTIG_NCYC / "log" / "ncyc_run.log"`
 - benchmark: `CONTIG_NCYC / "benchmark" / "ncyc_run.tsv"`
-- params: `folder=config["pipeline_folder"]`
+- params: `script_folder=SCRIPT_FOLDER`
 - params: `outdir=CONTIG_NCYC`
-- params: `input_dir=CONTIG_NCYC / "input"`
 - params: `faa=features["databases"]["ncyc"]`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`contig_annotate__ncyc`**
+
+Find the genes of the nitrogen cycle among the proteins of all assemblies (not part of contig_annotate, see contig_annotate_extra)
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -1738,7 +1804,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate__prodigal__run`**
 
-Predict genes from assemblies (PRODIGAL).
+Predict the genes of one assembly with Prodigal: proteins, and their places as GFF, with and without comments MAGScoT predicts the same genes for itself (assemble__magscot__prodigal), on pieces of the assembly in parallel.
 
 - input: `assembly=CONTIGS`
 - output: `fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa"`
@@ -1747,21 +1813,21 @@ Predict genes from assemblies (PRODIGAL).
 - log: `CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.log"`
 - benchmark: `CONTIG_PRODIGAL / "benchmark/{assembly_id}.tsv"`
 - container: `assemble` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`contig_annotate__cut_prodigal`**
 
-Cut prodigal output into smaller contigs (BASH).
+Cut the proteins of one assembly into files of contig_annotate: prodigal: split proteins each, for eggNOG-mapper How many files there are is only known when this has run, so it is a checkpoint, and the jobs of eggNOG-mapper appear after it.
 
 - input: `fa=CONTIG_PRODIGAL / "{assembly_id}/{assembly_id}.prodigal.fa"`
 - output: `directory(CONTIG_PRODIGAL / "{assembly_id}/Chunks/")`
 - log: `CONTIG_PRODIGAL / "logs/{assembly_id}_cut_prodigal.log"`
 - benchmark: `CONTIG_PRODIGAL / "benchmark/{assembly_id}_cut_prodigal.tsv"`
 - params: `out=lambda wildcards: CONTIG_PRODIGAL / f"{wildcards.assembly_id}/Chunks/prodigal.chunk"`
-- params: `folder=config["pipeline_folder"]`
+- params: `script_folder=SCRIPT_FOLDER`
 - params: `split=params["contig_annotate"]["prodigal"]["split"]`
 - container: `mag_annotate` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`contig_annotate__prodigal`**
 
@@ -2194,7 +2260,7 @@ Generic FastQC rule: report for any {prefix}.fq.gz, reused across modules
 - log: `"{prefix}_fastqc.log"`
 - benchmark: `"{prefix}_fastqc_benchmark.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 ### `helpers/samtools.smk`
 
@@ -2207,7 +2273,7 @@ samtools index of a BAM
 - log: `"{prefix}.bam.bai.log"`
 - benchmark: `"benchmark/{prefix}.bam.bai.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: medium
+- escalation: medium, large
 
 **`helpers__samtools__index_cram`**
 
@@ -2218,7 +2284,7 @@ samtools index of a CRAM
 - log: `"{prefix}.cram.crai.log"`
 - benchmark: `"benchmark/{prefix}.cram.crai.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`helpers__samtools__faidx_fa`**
 
@@ -2229,7 +2295,7 @@ samtools faidx of a plain FASTA
 - log: `"{prefix}.fa.fai.log"`
 - benchmark: `"benchmark/{prefix}.fa.fai.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`helpers__samtools__faidx_fagz`**
 
@@ -2241,7 +2307,7 @@ samtools faidx of a bgzipped FASTA
 - log: `"{prefix}.fa.gz.log"`
 - benchmark: `"benchmark/{prefix}.fa.gz.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`helpers__samtools__idxstats_cram`**
 
@@ -2253,7 +2319,7 @@ samtools idxstats of a CRAM
 - log: `"{prefix}.idxstats.log"`
 - benchmark: `"benchmark/{prefix}.idxstats.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 **`helpers__samtools__flagstats_cram`**
 
@@ -2263,8 +2329,9 @@ samtools flagstats of a CRAM
 - input: `crai="{prefix}.cram.crai"`
 - output: `txt="{prefix}.flagstats.txt"`
 - log: `"{prefix}.flagstats.log"`
+- benchmark: `"benchmark/{prefix}.flagstats.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small
+- escalation: small, medium
 
 ## Module `devel`
 
@@ -2279,4 +2346,4 @@ samtools flagstats of a CRAM
 
 ---
 
-This reference lists 173 rules.
+This reference lists 177 rules.

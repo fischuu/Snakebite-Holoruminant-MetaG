@@ -26,6 +26,6 @@ rule read_annotate:
 
 
 rule read_annotate_extra:
-    """Run the read-based annotation tools"""
+    """The tools of this module that `all` doesn't run: the genes of the nitrogen cycle (NCyc)"""
     input:
         rules.read_annotate__ncyc.input,

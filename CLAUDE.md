@@ -8,9 +8,8 @@ A Snakemake pipeline (started from a fork of https://github.com/3d-omics/mg_asse
 re-implemented and extended for the Holoruminant project, see "Provenance and acknowledgements" in
 README.md) for shotgun metagenomics: read QC/host decontamination, read-based taxonomic/
 functional annotation, assembly, binning into MAGs, and MAG/contig annotation and quantification. It
-runs on HPC (SLURM) with all tools delivered as Singularity/Apptainer containers (no conda envs are
-actually used despite `__environment__.yml` files present per module — containers are the real
-dependency mechanism, see `config/.docker.yml`).
+runs on HPC (SLURM) with all tools delivered as Singularity/Apptainer containers. There are no conda
+environments: the images in `config/.docker.yml` are the only way a tool gets into a job.
 
 ## Part of Snakepit
 
@@ -101,14 +100,18 @@ Everything a user needs to change lives in `config/`, loaded once at the top of 
   `highmem_longrun`, `full_node`).
 - `config/features.yaml` — reference host genomes (`hosts:`, order matters — each host is sequentially
   decontaminated against, see below) and database paths for every annotation tool.
-- `config/params.yaml` — per-tool tuning parameters (incomplete/uncalibrated by design; extend as needed).
+- `config/params.yaml` — per-tool tuning parameters (incomplete/uncalibrated by design; extend as needed). A setting
+  that changes the numbers of an analysis has a default that keeps the numbers of earlier versions, and a comment with
+  the value we would recommend for a new project.
 - `config/escalation.yaml` — per-rule ordered list of `resource_sets` to escalate through on retry, keyed
   by full rule name (e.g. `read_annotate__kraken2__assign: full_node`). Rules not listed default to
-  `["small", "medium", "large"]` (`get_escalation_order` in `workflow/rules/helpers/__functions__.smk`).
+  `["small", "medium", "large"]` (`get_escalation_order` in `workflow/rules/helpers/__functions__.smk`). The Snakefile
+  warns about a line that names no working rule (`escalation_lines_without_effect`).
 - `config/samples.tsv` — sample sheet: `sample_id`, `library_id`, forward/reverse filenames+adapters, and
   `assembly_ids` (comma-separated; same `assembly_id` across samples triggers a co-assembly). Generate it
   with `workflow/scripts/createSampleSheet.sh` (commonly needs per-project edits to the filename glob).
-- `config/.docker.yml` — one container image per module, referenced in each rule's `container:` directive.
+- `config/.docker.yml` — the container images, referenced in each rule's `container:` directive. Most modules have one
+  image of their own, and tools that don't fit into it have theirs (Bowtie2, CONCOCT, CheckM2, DRAM, GTDB-Tk, ...).
 - `config/profiles/<cluster>/config.yaml` — SLURM executor profile; copy `Roihu/` for a new cluster. The default
   `resource_sets` are for CSC's Roihu, where `--gres=nvme` exists only on hugemem, so `nvme` stays empty and the local disk
   is `$TMPDIR`. `tests/resources/check_resource_sets.py` checks them against Roihu's published limits.
@@ -128,8 +131,6 @@ Each module is a directory with:
   sometimes `<module>_extra`) whose `input:` pulls together every tool's output.
 - `__functions__.smk` — module-local wildcard/lookup helper functions used by that module's rules.
 - one `.smk` file per tool (e.g. `kraken2.smk`, `magscot.smk`), each `include:`d from `__main__.smk`.
-- `__environment__.yml` — present for historical/documentation reasons; containers, not conda, are what
-  actually run (see `container:` in each rule and `config/.docker.yml`).
 
 `workflow/Snakefile` includes modules in pipeline order: `helpers` → `reads` → `reference` → `preprocess`
 → `read_annotate` → `assemble` → `quantify` → `mag_annotate` → `contig_annotate` → `eukaryote` → `report`, plus
@@ -141,12 +142,14 @@ output goes or when wiring a new rule into an existing module.
 
 ### Resource escalation (retry-with-bigger-resources)
 
-Every rule uses `esc(key, rule_name)` / `esc_val(key, rule_name)` (from
-`workflow/rules/helpers/__functions__.smk`) instead of hardcoding `resources:`/`threads:`. `esc` returns a
+Every rule with a command uses `esc(key, rule_name)` / `esc_val(key, rule_name)` (from
+`workflow/rules/helpers/__functions__.smk`) instead of hardcoding `resources:`/`threads:`. The one exception is
+`reads__link__run`, which only makes links and runs with the defaults of the profile. `esc` returns a
 lambda keyed on the current retry `attempt`: it looks up `rule_name` in `escalation.yaml` to get an
 ordered list of resource-set names, then indexes into that list by `attempt` (clamped to the last entry).
 Retries are set in one place only, the loop at the bottom of `workflow/Snakefile`: one attempt per resource
-set, so a rule with a single entry isn't retried. Don't put `retries:` on a rule. A SLURM job runs its own
+set, so a rule with a single entry isn't retried. In `config/escalation.yaml` every working rule has at least two
+sets, except Kraken2 (a whole node already) and `test_error`. Don't put `retries:` on a rule. A SLURM job runs its own
 Snakemake on the same Snakefile, and with a rule-level `retries:` that inner Snakemake reruns a failed
 command inside the same job, with the numbers of a resource set the job doesn't have. That's why the loop
 sets `restart_times` to 0 when `workflow.remote_exec` is true. `tests/escalation/run_test.sh` tests this on
@@ -159,21 +162,39 @@ single-entry line to disable retries).
 
 `HOST_NAMES` (from `features.yaml["hosts"]`, order-preserving) drives sequential decontamination in
 `preprocess`: reads are mapped against each host genome in order, and each step's "non-host" output feeds
-the next host's input (`_get_input_file_for_host_mapping` in
+the next host's input (`reads_for_host_mapping` in
 `workflow/rules/preprocess/__functions__.smk`). The final non-host reads (after the last host in
 `HOST_NAMES`, or straight from `fastp` if `HOST_NAMES` is empty) are what downstream modules
-(`read_annotate`, `assemble`, `quantify`) consume — see `_get_final_file_from_pre`. Reordering
+(`read_annotate`, `assemble`, `quantify`) consume — see `reads_after_last_host`. Reordering
 `features.yaml["hosts"]` changes which contamination levels are attributable at each stage.
 
-### Fast-storage staging (shm/nvme) for large-DB tools
+### Fast storage, temporary folders and what happens when a job ends
 
-Kraken2, DIAMOND, and eggnog rules stage their reference databases onto faster local storage before
-running (`KRAKEN2SHM`/`KRAKEN2NVME`, `DIAMONDSHM`/`DIAMONDNVME`, `EGGNOGSHM`/`EGGNOGNVME` globals in
-`workflow/Snakefile`, resolved via `choose_temp()` from `config["shm_storage"]` →
-`config["nvme_storage"]` → `config["tmp_storage"]`). Controlled per-tool by `kraken2_shm`/`diamond_shm`/
-`eggnog_shm` and globally by `copy_dbs` in `config.yaml`. This logic lives inline in each rule's shell
-block (see `read_annotate/kraken2.smk`) — it checks available space, falls back progressively, and on the
-last retry attempt falls back to running directly from the original DB path rather than failing.
+The shell functions for this are in `shell.prefix()` of `workflow/Snakefile`, so every rule has them and no rule
+writes its own `trap`:
+
+- `job_tmp <variable> <mktemp template>` makes a folder of the job's own and puts its path into the variable. The folder
+  is removed however the job ends.
+- `stage_database <variable> <name> <file or folder> <fast folder> <local folder> <attempt> <last attempt> [<files>]`
+  copies a database into a folder of the job's own on the fast storage (`FAST_STORAGE`, from `shm_storage` →
+  `nvme_storage` → `tmp_storage`) or the local disk (`LOCAL_STORAGE`), if it fits, and puts the place to read it from
+  into the variable. Without room, only the last attempt reads the database where it is. Kraken2 and DIAMOND use it,
+  controlled by `kraken2_shm`/`diamond_shm` and `copy_dbs` in `config.yaml`.
+- `at_exit` is the one EXIT trap. It calls `before_exit <status>` if the rule has defined that function, keeps the log
+  of a failed attempt, and removes the folders of `job_tmp`. A rule with a clean-up of its own (HUMAnN, eggNOG on the
+  contigs, which shares one copy of its database between the chunk jobs of a node) defines `before_exit() { ... }`
+  (with doubled braces, as everywhere in a rule's command) and never sets a trap, as that would replace `at_exit`.
+
+`switch(value, name)` in `helpers/__functions__.smk` reads a True/False setting of `config.yaml` and stops for anything
+else. `tests/shell_prefix/run_test.sh` and `tests/diamond_staging/run_test.sh` test these functions with the real
+rules and stand-ins for the tools.
+
+### Logs
+
+`exec > {log} 2>&1` is the first line of a command (`exec 2> {log}` if the rule writes its result to stdout), then
+`debug "..."`. Long jobs write to `{log}.try{resources.attempt}` and move it to `{log}` at the end, so the log of each
+attempt is kept. Bakta writes a log of its own to `<output>/<prefix>.log` and overwrites what is there, so the logs of
+the two Bakta rules are named `*.run.log`.
 
 ### Self-provided assemblies
 

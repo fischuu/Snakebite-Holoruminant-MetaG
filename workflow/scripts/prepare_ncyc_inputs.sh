@@ -1,59 +1,35 @@
-#!/bin/bash
-
-# Usage:
-# ./make_sample_tsv.sh <input_dir> <output_file> <file_type>
+#!/usr/bin/env bash
+# The table that NCycProfiler wants with -si: the name of each file of reads and its number of reads, with a tab between.
 #
-# Example:
-# ./make_sample_tsv.sh data samples.tsv fq.gz
-# ./make_sample_tsv.sh data samples.tsv fa
+#   prepare_ncyc_inputs.sh <output.tsv> <file type> <file> [<file> ...]
+#
+# <file type> is the ending of the files, which is not part of the name: fq.gz, fastq.gz, fq, fastq, fa or fasta.
+set -euo pipefail
 
-# Check arguments
-if [ "$#" -ne 3 ]; then
-    echo "Usage: $0 <input_dir> <output_file> <file_type>"
-    echo "file_type examples: fq.gz, fastq.gz, fa, fasta"
+if [ "$#" -lt 3 ]; then
+    echo "Usage: $0 <output.tsv> <file type> <file> [<file> ...]" >&2
+    echo "File types: fq.gz, fastq.gz, fq, fastq, fa, fasta" >&2
     exit 1
 fi
+out=$1
+type=$2
+shift 2
 
-INPUT_DIR="$1"
-OUTFILE="$2"
-FILETYPE="$3"
+case "$type" in
+    fq.gz | fastq.gz | fq | fastq | fa | fasta) ;;
+    *)
+        echo "Unsupported file type: $type" >&2
+        exit 1
+        ;;
+esac
 
-# Overwrite output file
-> "$OUTFILE"
-
-# Decide read counting method
-if [[ "$FILETYPE" == "fq.gz" || "$FILETYPE" == "fastq.gz" ]]; then
-    MODE="FASTQ_GZ"
-elif [[ "$FILETYPE" == "fq" || "$FILETYPE" == "fastq" ]]; then
-    MODE="FASTQ"
-elif [[ "$FILETYPE" == "fa" || "$FILETYPE" == "fasta" ]]; then
-    MODE="FASTA"
-else
-    echo "Unsupported file type: $FILETYPE"
-    exit 1
-fi
-
-# Loop over files
-for file in "$INPUT_DIR"/*."$FILETYPE"; do
-    [ -e "$file" ] || continue
-
-    # Extract sample name
-    sample=$(basename "$file" .$FILETYPE)
-
-    # Count reads
-    if [[ "$MODE" == "FASTQ_GZ" ]]; then
-        reads=$(zcat "$file" | wc -l)
-        reads=$((reads / 4))
-
-    elif [[ "$MODE" == "FASTQ" ]]; then
-        reads=$(wc -l < "$file")
-        reads=$((reads / 4))
-
-    elif [[ "$MODE" == "FASTA" ]]; then
-        reads=$(grep -c "^>" "$file")
-    fi
-
-    echo -e "$sample\t$reads" >> "$OUTFILE"
+: > "$out"
+for file in "$@"; do
+    case "$type" in
+        fq.gz | fastq.gz) reads=$(($(gzip -cd "$file" | wc -l) / 4)) ;;
+        fq | fastq) reads=$(($(wc -l < "$file") / 4)) ;;
+        fa | fasta) reads=$(grep -c "^>" "$file" || true) ;;
+    esac
+    printf '%s\t%s\n' "$(basename "$file" ".$type")" "$reads" >> "$out"
 done
-
-echo "Done. Output written to $OUTFILE"
+echo "Wrote $# lines to $out"

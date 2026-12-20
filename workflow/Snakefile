@@ -57,14 +57,75 @@ debug(f"Workflow version: {version}")
 # Load configuration files
 debug("Loading configuration files...")
 
+
+
+def read_yaml(path):
+    """The content of a YAML file"""
+    with open(path, "r") as f:
+        return yaml.safe_load(f)
+
+
+def with_defaults(own, default, path="", open_=()):
+    """A project's settings, completed by the pipeline's own where the project has none
+
+    A project keeps its copy of config/ when the pipeline is updated, so it lacks every setting that came later.
+    Returns the completed settings, the names of those that were taken from the pipeline's file, and the names that
+    the pipeline's file doesn't have (a typo, or a setting that is gone). `open_` names the places where a project
+    may have entries of its own, such as one per database.
+    """
+    merged, taken, unknown = dict(own or {}), [], []
+    for key, value in (default or {}).items():
+        name = f"{path}{key}"
+        if key not in merged:
+            merged[key] = value
+            taken.append(name)
+        elif isinstance(value, dict) and isinstance(merged[key], dict):
+            merged[key], below_taken, below_unknown = with_defaults(
+                merged[key], value, name + ": ", open_
+            )
+            taken += below_taken
+            unknown += below_unknown
+    if path.rstrip(": ") not in open_:
+        unknown += [f"{path}{key}" for key in merged if key not in (default or {})]
+    return merged, taken, unknown
+
+
+def read_settings(own_file, name, open_=()):
+    """A settings file of the project, completed by the one of the same name in the pipeline's config/"""
+    settings, taken, unknown = with_defaults(
+        read_yaml(own_file),
+        read_yaml(os.path.join(workflow.basedir, "..", "config", name)),
+        open_=open_,
+    )
+    # Each SLURM job reads this file again, and only the Snakemake that the user started says it
+    if not workflow.remote_exec:
+        if taken:
+            print(
+                f"[INFO] {own_file} doesn't have these settings, so they have the value of this version of the"
+                f" pipeline ({name} in its config/): {', '.join(taken)}"
+            )
+        if unknown:
+            print(
+                f"[WARN] {own_file} has settings that this version of the pipeline doesn't know, and so doesn't"
+                f" use: {', '.join(unknown)}"
+            )
+    return settings
+
+
 debug(f"Reading: {config['params-file']}")
-params = yaml.load(open(config["params-file"], "r"), Loader=yaml.SafeLoader)
+params = read_settings(
+    config["params-file"], "params.yaml", open_=[
+        "contig_annotate: hmmer: domt",
+        "read_annotate: diamond: names",
+        "contig_annotate: diamond: names",
+    ]
+)
 
 debug(f"Reading: {config['docker-file']}")
-docker = yaml.load(open(config["docker-file"], "r"), Loader=yaml.SafeLoader)
+docker = read_settings(config["docker-file"], ".docker.yml")
 
 debug(f"Reading: {config['features-file']}")
-features = yaml.load(open(config["features-file"], "r"), Loader=yaml.SafeLoader)
+features = read_yaml(config["features-file"])
 
 debug(f"Reading sample metadata: {config['sample-file']}")
 samples = pd.read_table(config["sample-file"], comment="#", dtype="str")
@@ -83,6 +144,29 @@ def validate_samples(samples, sample_file):
     columns = ["sample_id", "library_id"] + read_columns
     problems = []
 
+    # The names become parts of file names and of the ids of contigs and bins: "sample.library", "assembly.sample.library",
+    # "assembly:bin_1@contig_1". With a dot, a colon or an @ in a name, such a name can be cut at the wrong place, and
+    # a space or a slash breaks the commands.
+    for column in ["sample_id", "library_id", "assembly_ids"]:
+        if column not in samples:
+            continue
+        names = samples[column].dropna()
+        if column == "assembly_ids":
+            names = names.str.replace(" ", "").str.split(",").explode()
+        bad = sorted(set(names[~names.str.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]*")]))
+        if bad:
+            problems.append(
+                f"Names in {column} with other characters than letters, digits, _ and -, or not starting with a"
+                f" letter or digit:\n" + ", ".join(repr(name) for name in bad) + "\n\nRename them in the sample"
+                " sheet. The names of the read files can stay as they are."
+            )
+    without_name = samples[["sample_id", "library_id"]].isna().any(axis=1)
+    if without_name.any():
+        problems.append(
+            "Rows without sample_id or library_id:\n"
+            + samples.loc[without_name, columns].to_string(index=False)
+        )
+
     dup_pair = samples.duplicated(["sample_id", "library_id"], keep=False)
     if dup_pair.any():
         problems.append(
@@ -93,6 +177,18 @@ def validate_samples(samples, sample_file):
             "concatenateFiles.sh). Don't use the Illumina S-number (e.g. S14): it is shared"
             " by all lanes of a sample. Otherwise only the first row's reads are processed"
             " and the other rows are silently dropped."
+        )
+
+    # Some files are named <sample_id>_<library_id>, as phyloFlash takes no dot in a name. Sample a_b with library c
+    # and sample a with library b_c would then be one file, and one of the two libraries would get the other's result
+    joined = samples["sample_id"].astype(str) + "_" + samples["library_id"].astype(str)
+    same_name = joined.duplicated(keep=False) & ~dup_pair & ~without_name
+    if same_name.any():
+        problems.append(
+            "Libraries that have the same name once sample_id and library_id are joined with _:\n"
+            + samples.loc[same_name, columns].to_string(index=False)
+            + "\n\nSome results are named <sample_id>_<library_id>, so these libraries would share one file."
+            " Rename one of them."
         )
 
     # Across both columns, so a file listed as forward on one row and reverse on another (or
@@ -147,8 +243,32 @@ debug(f"Generated assembly-sample-library triplets: {len(ASSEMBLY_LIBRARIES)}")
 ASSEMBLIES = in_assembly["assembly_id"].unique().tolist()
 debug(f"Total assemblies: {len(ASSEMBLIES)}")
 
+
+# validate_samples() only lets these names through. With them, "sample.library" in a file name can be read in one way only
+wildcard_constraints:
+    sample_id="[A-Za-z0-9_-]+",
+    library_id="[A-Za-z0-9_-]+",
+    assembly_id="[A-Za-z0-9_-]+",
+
+
 # Load paths and features
 debug("Loading pipeline-specific paths and feature settings...")
+
+
+def diamond_names(module, database):
+    """How the summary of DIAMOND's hits reads the names in one database: "families" or "whole"
+
+    From `<module>: diamond: names:` in params.yaml. A database without a line there is read as "whole", so a new
+    database needs nothing but its line in features.yaml.
+    """
+    how = ((params.get(module) or {}).get("diamond") or {}).get("names") or {}
+    chosen = how.get(database, "whole")
+    if chosen not in ("families", "whole"):
+        raise ValueError(
+            f'{module}: diamond: names: {database} is "{chosen}" in the params file. It has to be "families" '
+            f'(names like "<protein>|<family>|<family>", as in CAZy) or "whole" (the name counts as it is).'
+        )
+    return chosen
 
 
 def choose_temp(primary, fallback1=None, fallback2=None):
@@ -159,32 +279,24 @@ def choose_temp(primary, fallback1=None, fallback2=None):
     raise RuntimeError("No temporary storage available!")
 
 
-# Fallback chain: shm -> nvme -> tmp
-KRAKEN2SHM = choose_temp(
-    config["shm_storage"], config["nvme_storage"], config["tmp_storage"]
-)
-KRAKEN2NVME = config["nvme_storage"]
-DIAMONDSHM = choose_temp(
-    config["shm_storage"], config["nvme_storage"], config["tmp_storage"]
-)
-DIAMONDNVME = config["nvme_storage"]
-EGGNOGSHM = choose_temp(
-    config["shm_storage"], config["nvme_storage"], config["tmp_storage"]
-)
-EGGNOGNVME = config["nvme_storage"]
+# How hard gzip and bgzip compress what stays. A project set up with an earlier version has no such line. Files that
+# Snakemake removes again (temp) are written with the fastest level, as nothing is gained by making them small
+COMPRESSION = int(config.get("compression_level", 6))
+COMPRESSION_TEMP = 1
+debug(f"Compression level: {COMPRESSION}")
 
-METAPHLAN_DBS = features["databases"]["metaphlan4"]
+# Where Kraken2 and DIAMOND copy their database to. Fallback chain: shm -> nvme -> tmp
+FAST_STORAGE = choose_temp(
+    config["shm_storage"], config["nvme_storage"], config["tmp_storage"]
+)
+LOCAL_STORAGE = config["nvme_storage"]
+
 PHYLOFLASH_DBS = features["databases"]["phyloflash"]
 HOST_NAMES = [] if features["hosts"] is None else list(features["hosts"].keys())
-LAST_HOST = HOST_NAMES[-1] if HOST_NAMES else None
 
-debug(f"KRAKEN2 fast temp storage: {KRAKEN2SHM}")
-debug(f"KRAKEN2 fall-back temp storage: {KRAKEN2NVME}")
-debug(f"DIAMOND fast temp storage: {DIAMONDSHM}")
-debug(f"DIAMOND fall-back temp storage: {DIAMONDNVME}")
-debug(f"EGGNOG fast temp storage: {EGGNOGSHM}")
-debug(f"EGGNOG fall-back temp storage: {EGGNOGNVME}")
-debug(f"Host names: {HOST_NAMES}, last host: {LAST_HOST}")
+debug(f"Fast storage for databases: {FAST_STORAGE}")
+debug(f"Fall-back storage for databases: {LOCAL_STORAGE}")
+debug(f"Host names: {HOST_NAMES}")
 
 config["pipeline_folder"] = config["pipeline_folder"].rstrip('/') + '/'
 debug(f"Used pipeline folder: " + config["pipeline_folder"])
@@ -194,32 +306,37 @@ REPORT_SCRIPT = os.path.join(
 )
 debug(f"R script for the reports: {REPORT_SCRIPT}")
 
-# Import the escalation orders
-import yaml
-
-# --- Load one-line comma-separated ESCALATION config ---
-with open("config/escalation.yaml") as f:
-    raw = yaml.safe_load(f)
+# The escalation orders, one line per rule with its resource sets, separated by commas.
+# A project set up with an earlier version has no escalation-file in its config.yaml
+raw = read_yaml(config.get("escalation-file", "config/escalation.yaml"))
 
 ESCALATION_CONFIG = {k: [x.strip() for x in v.split(",")] for k, v in raw.items()}
 
-# Make a `debug` shell function available inside every rule's shell block,
-# so individual .smk files don't each have to redefine it. Gated on the same
-# PIPELINE_DEBUG env var as the Python-side debug() above; the run script
-# exports it, and it propagates through SLURM and into the Singularity
-# container (both inherit the submitting shell's environment by default).
-# Braces are doubled ({{ }}) because Snakemake's shell formatting would
-# otherwise try to interpret single braces as {wildcards}/{params}-style
-# substitutions.
-# shell.prefix replaces Snakemake's default prefix, so it has to repeat
-# "set -euo pipefail": without that, a rule ignores any failing command
-# except its last one.
-# A container may not see the folder that $TMPDIR names, as /tmp is bound to the project's tmp folder there. So it's made
-# here, as rules and tools expect that it exists.
-# Rules that write a log per attempt (try_log={log}.try{resources.attempt}) only rename it to {log} when they succeed.
-# When such a rule fails, the trap copies the attempt's log to {log}, with a last line that says what happened, and
-# shows its end in the job's own output (SLURM's log), which the rule's redirection doesn't reach any more. Otherwise
-# {log} stays empty and SLURM's log shows nothing. A rule that sets an EXIT trap of its own replaces this one.
+# What every rule's shell block starts with. shell.prefix replaces Snakemake's default prefix, so it has to repeat
+# "set -euo pipefail": without that, a rule ignores any failing command except its last one.
+# Braces are doubled ({{ }}) because Snakemake fills in the prefix as it does a command.
+#
+# $TMPDIR      A container may not see the folder that $TMPDIR names, as /tmp is bound to the project's tmp folder there.
+#              So it's made here, as rules and tools expect that it exists.
+# debug        `debug "name=value ..."` prints only with PIPELINE_DEBUG=1, which the run script exports, and which gets
+#              through SLURM and into the container, as both inherit the environment of the shell that submits.
+# report_failed_attempt
+#              Rules that write a log per attempt (try_log={log}.try{resources.attempt}) only rename it to {log} when
+#              they succeed. When such a rule fails, this copies the attempt's log to {log}, with a last line that says
+#              what happened, and shows its end in the job's own output (SLURM's log), which the rule's redirection
+#              doesn't reach any more. Otherwise {log} stays empty and SLURM's log shows nothing.
+# job_tmp      `job_tmp work results/x/tmp.XXXXXX` makes a folder of this job's own and puts its path into $work. The
+#              folder is removed however the job ends: at its end, after an error, and when SLURM stops it (TERM).
+# stage_database
+#              `stage_database db <name> <file or folder> <fast folder> <local folder> <attempt> <last attempt> [<files>]`
+#              copies a database to the first of the two folders that has room for it, into a folder of the job's own
+#              (job_tmp), and puts the place to read it from into $db. Without room, only the last attempt reads the
+#              database where it is, and an earlier one stops, so that the next starts with the next resource set.
+#              <files> names what to copy from a folder (default: everything), such as "*.k2d".
+# at_exit      runs when the command ends, however it ends: report_failed_attempt, then the folders of job_tmp are removed.
+#              A rule that sets an EXIT trap of its own replaces it and loses both. So rules use job_tmp for what has to
+#              be cleaned up. A rule that needs more defines a function before_exit, which at_exit calls first, with the
+#              status that the command ended with: before_exit() {{ if [ "$1" -ne 0 ]; then ...; fi; }}
 shell.prefix(
     'set -euo pipefail; '
     'if [ -n "${{TMPDIR:-}}" ]; then mkdir -p "$TMPDIR" 2> /dev/null || true; fi; '
@@ -228,7 +345,7 @@ shell.prefix(
     '}}; '
     'exec 9>&2; '
     'report_failed_attempt() {{ '
-    'local status=$? final; '
+    'local status=${{1:-$?}} final; '
     'case "${{try_log:-}}" in *.try[0-9]*) ;; *) return 0 ;; esac; '
     'if [ "$status" -eq 0 ] || [ ! -f "$try_log" ]; then return 0; fi; '
     'final="${{try_log%.try*}}"; '
@@ -237,7 +354,46 @@ shell.prefix(
     '{{ echo "The rule failed (exit code $status). The end of its log $final:"; tail -n 30 "$final"; }}'
     ' >&9 2> /dev/null || true; '
     '}}; '
-    'trap report_failed_attempt EXIT; '
+    'JOB_TMP=(); '
+    'job_tmp() {{ '
+    'local __made; '
+    '__made=$(mktemp -d "$2"); '
+    'JOB_TMP+=("$__made"); '
+    'printf -v "$1" "%s" "$__made"; '
+    '}}; '
+    'stage_database() {{ '
+    'local __var="$1" __name="$2" __from="$3" __fast="$4" __disk="$5" __attempt="$6" __last="$7" __files="${{8:-*}}"; '
+    'local __size __place __room __copy; '
+    '__size=$(du -sbL "$__from" | cut -f1); '
+    'for __place in "$__fast" "$__disk"; do '
+    'if [ -z "$__place" ]; then continue; fi; '
+    '__room=$(timeout 100s df --output=avail -B1 "$__place" 2> /dev/null | tail -n 1 || echo 0); '
+    'echo "The database has $__size bytes, and $__place has room for ${{__room:-0}}"; '
+    'if [ "$__size" -lt "${{__room:-0}}" ] 2> /dev/null; then '
+    'job_tmp __copy "$__place/$__name.XXXXXX"; '
+    'echo "Copying the database to $__copy"; '
+    'if [ -d "$__from" ]; then cp -L "$__from"/$__files "$__copy"/; printf -v "$__var" "%s" "$__copy"; '
+    'else cp -L "$__from" "$__copy"/; printf -v "$__var" "%s" "$__copy/$(basename "$__from")"; fi; '
+    'return 0; '
+    'fi; '
+    'done; '
+    'if [ "$__attempt" -ge "$__last" ]; then '
+    'echo "No fast storage has room for the database. This is the last attempt, so it is read from where it is"; '
+    'printf -v "$__var" "%s" "$__from"; '
+    'return 0; '
+    'fi; '
+    'echo "No fast storage has room for the database. Attempt $__attempt stops here, so that the next one starts with'
+    ' the next resource set"; '
+    'return 1; '
+    '}}; '
+    'at_exit() {{ '
+    'local __status=$? __folder; '
+    'if declare -F before_exit > /dev/null; then before_exit "$__status" || true; fi; '
+    'report_failed_attempt "$__status"; '
+    'for __folder in ${{JOB_TMP[@]+"${{JOB_TMP[@]}}"}}; do rm -rf "$__folder" 2> /dev/null || true; done; '
+    '}}; '
+    'trap at_exit EXIT; '
+    "trap 'exit 143' TERM INT; "
 )
 
 # Import subworkflows
@@ -290,6 +446,20 @@ for r in workflow.rules:
     retries = 0 if workflow.remote_exec else len(get_escalation_order(r.name)) - 1
     r.restart_times = retries
     debug(f"Rule '{r.name}': retries set to {retries}")
+
+# Said once, by the Snakemake that the user started, and not again by each job
+if not workflow.remote_exec:
+    for problem in escalation_lines_without_effect(
+        ESCALATION_CONFIG,
+        [r.name for r in workflow.rules if r.shellcmd],
+        [r.name for r in workflow.rules if not r.shellcmd],
+    ):
+        print(f"[WARN] {problem}")
+
+    from snakemake import __version__ as _snakemake_version
+
+    if refused_snakemake(_snakemake_version):
+        raise WorkflowError(refused_snakemake(_snakemake_version))
 
 
 # ------------------------------------------------------------------------------

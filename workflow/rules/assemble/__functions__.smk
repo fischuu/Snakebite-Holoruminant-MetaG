@@ -36,6 +36,14 @@ def assembly_alignments(wildcards):
     ]
 
 
+def assembly_bams(wildcards):
+    """The mapped reads of every library on one assembly as BAM (assemble__bowtie2__bam), in the order of assembly_alignments"""
+    return [
+        ASSEMBLY_MAPPING / f"{wildcards.assembly_id}.{sample_id}.{library_id}.mapped.bam"
+        for sample_id, library_id in libraries_of_assembly(wildcards.assembly_id)
+    ]
+
+
 def assembly_alignment_indexes(wildcards):
     """Index (.bai or .crai) of every file from assembly_alignments"""
     suffix = ".bai" if ALIGN_EXT == "bam" else ".crai"

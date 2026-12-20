@@ -8,6 +8,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 work=$(cd "$work" && pwd -P)  # Docker on a Mac wants the real path
 
+python3 "$repo/tests/shell_prefix/prefix.py" > "$work/prefix.sh"
 python3 - "$repo/workflow/rules/read_annotate/nonpareil.smk" "$work" <<'PY'
 import gzip
 import random
@@ -31,12 +32,12 @@ def library(name, reads, query_reads=1000, cut=False):
         records.append(f"@{name}.{i}\n{genome[start:start + 100]}\n+\n{'I' * 100}\n")
     content = gzip.compress("".join(records).encode())
     (work / f"{name}.lib1_1.fq.gz").write_bytes(content[:len(content) // 2] if cut else content)
-    # As Snakemake does it, including the strict mode of shell.prefix()
+    # As Snakemake does it: what shell.prefix() of the Snakefile puts in front of every command, and then the command
     commands = shell.format(
         NONPAREIL="out", threads=2, log=f"out/{name}.lib1.log", params=Values(X=query_reads, tmp="/tmp"),
         input=Values(forward_=f"{name}.lib1_1.fq.gz"), wildcards=Values(sample_id=name, library_id="lib1"),
     )
-    (work / f"{name}.sh").write_text("set -euo pipefail; debug() { :; }\n" + commands)
+    (work / f"{name}.sh").write_text((work / "prefix.sh").read_text() + commands)
 
 
 library("enough", 10000)
@@ -58,7 +59,7 @@ done
 mkdir all_empty
 touch out/tiny.lib1.npo out/none.lib1.npo all_empty/tiny.lib1.npo  # touch() of the rule
 for folder in out all_empty; do
-    Rscript --no-init-file /scripts/nonpareil_summary.R "$folder" "$folder/nonpareil.tsv" > "$folder.summary.log" 2>&1
+    Rscript --no-init-file /scripts/nonpareil_summary.R "$folder/nonpareil.tsv" "$folder"/*.npo > "$folder.summary.log" 2>&1
     echo $? > "$folder.rc"
 done
 SH
@@ -95,7 +96,7 @@ for name in tiny none; do
     check "$name: there is a warning" 1 "$(warnings "$name")"
 done
 check "an incomplete file still stops the rule" failed "$([ "$(cat "$work/cut.rc")" = 0 ] && echo finished || echo failed)"
-check "no unpacked reads are left, except of the failed job" "cut.lib1_1.fq" "$(cd "$work/out" && ls -- *.fq)"
+check "no unpacked reads are left, also not of the failed job" 0 "$(find "$work/out" -name '*.fq' -o -name '*unpacked*' | wc -l | tr -d ' ')"
 check "the summary has the libraries with a curve" "enough.lib1 few.lib1 fewer.lib1 small_x.lib1" \
     "$(tail -n +2 "$work/out/nonpareil.tsv" 2>/dev/null | cut -f 1 | xargs)"
 check "the summary works if no library has a curve" 0 "$(cat "$work/all_empty.rc")"

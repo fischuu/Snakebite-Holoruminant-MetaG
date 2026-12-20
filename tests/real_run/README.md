@@ -23,9 +23,9 @@ system, and please keep the changes, because others will need them too.
 
 ```bash
 bash tests/real_run/setup_project.sh \
-    --project /scratch/project_2009831/Snakebite_real_run \
-    --account project_2009831 \
-    --resources /scratch/project_2009831/RESOURCES/resources
+    --project /scratch/project_XXXXXXX/Snakebite_real_run \
+    --account project_XXXXXXX \
+    --resources /scratch/project_XXXXXXX/RESOURCES/resources
 ```
 
 Add `--reads <folder>` if you already have the example reads, otherwise they are downloaded. Add `--full` to use the full files, with 61 to 77 million
@@ -39,8 +39,8 @@ The script reports what is missing. It also tells you to compare two things with
 Snakemake has to stay alive while the jobs run, so start it in `tmux` or `screen`. Then run the stages in the project folder, one after another:
 
 ```bash
-cd /scratch/project_2009831/Snakebite_real_run
-PIPELINE=/users/fischerd/git/Snakebite-Holoruminant-MetaG
+cd /scratch/project_XXXXXXX/Snakebite_real_run
+PIPELINE=/users/yourname/git/Snakebite-Holoruminant-MetaG
 
 bash $PIPELINE/tests/real_run/run_stage.sh reads
 bash $PIPELINE/tests/real_run/run_stage.sh reference

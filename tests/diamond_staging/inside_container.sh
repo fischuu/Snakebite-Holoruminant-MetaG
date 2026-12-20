@@ -84,7 +84,7 @@ for rule in read_annotate__diamond__assign contig_annotate__diamond__assign; do
     prepare_project True True /dev/shm /nonexistent medium
     run_rule "$rule" "$target"
     check "the rule finishes" 0 $?
-    check "diamond reads the copy, in a folder of the job's own" "/dev/shm/test.XXXXXX/test;" "$(database_used)"
+    check "diamond reads the copy, in a folder of the job's own" "/dev/shm/test.XXXXXX/test.dmnd;" "$(database_used)"
     check "the copy is gone" 0 "$(ls -d /dev/shm/test* 2>/dev/null | wc -l)"
 
     echo "== $rule: another job's copy of the same database is in /dev/shm: leave it alone"
@@ -106,7 +106,7 @@ for rule in read_annotate__diamond__assign contig_annotate__diamond__assign; do
     prepare_project True False /dev/shm /tmp/nvme medium
     run_rule "$rule" "$target"
     check "the rule finishes" 0 $?
-    check "diamond reads the copy, in a folder of the job's own" "/tmp/nvme/test.XXXXXX/test;" "$(database_used)"
+    check "diamond reads the copy, in a folder of the job's own" "/tmp/nvme/test.XXXXXX/test.dmnd;" "$(database_used)"
     check "the copy is gone" 0 "$(ls /tmp/nvme 2>/dev/null | wc -l)"
 done
 

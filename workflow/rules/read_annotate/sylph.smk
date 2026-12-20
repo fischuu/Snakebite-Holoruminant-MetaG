@@ -1,5 +1,5 @@
 rule read_annotate__sylph_profile:
-    """Run Sylph profiler"""
+    """The genomes of the database that are in one library, and their abundance, with sylph"""
     input:
         forwards=CLEAN_FORWARD,
         reverses=CLEAN_REVERSE,
@@ -18,26 +18,18 @@ rule read_annotate__sylph_profile:
         mem_mb=esc("mem_mb", "read_annotate__sylph_profile"),
         cpus_per_task=esc("cpus", "read_annotate__sylph_profile"),
         slurm_partition=esc("partition", "read_annotate__sylph_profile"),
-        #gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__sylph_profile')['nvme']}",
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__sylph_profile')['nvme']}",
         attempt=esc("attempt", "read_annotate__sylph_profile"),
     shell:
         """
-        echo "Starting Sylph rule attempt {resources.attempt}" > {log}
-        debug "threads={threads} forwards={input.forwards} reverses={input.reverses} db={input.db}" 2>> {log}
-
-        # Below this line is a dev part for testing the resubmission and escalation 
-        # if [ {resources.attempt} -le 2 ]; then
-        #    echo "Failing intentionally on attempt {resources.attempt}" >> {log}
-        #    ls --nonexistentflag
-        #fi
-        
-        sylph profile {input.db} -1 {input.forwards} -2 {input.reverses} -t {threads} > {output} 2>> {log}
+        exec 2> {log}
+        debug "threads={threads} forwards={input.forwards} reverses={input.reverses} db={input.db}"
+        sylph profile {input.db} -1 {input.forwards} -2 {input.reverses} -t {threads} > {output}
         """
 
 
 rule read_annotate__sylph:
-    """Run Sylph"""
+    """The sylph profile of every library"""
     input:
         [
             PRE_SYLPH / f"{sample_id}.{library_id}.profiling.tsv"

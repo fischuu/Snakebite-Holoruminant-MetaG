@@ -2,7 +2,7 @@
 # One line per library with the summary of its Nonpareil curve. Libraries with too few reads for
 # Nonpareil have an empty .npo file and are left out.
 #
-# Usage: nonpareil_summary.R <folder with the *.npo files> <output.tsv>
+# Usage: nonpareil_summary.R <output.tsv> <library.npo> [<library.npo> ...]
 
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -10,13 +10,18 @@ suppressPackageStartupMessages({
 })
 
 arguments <- commandArgs(trailingOnly = TRUE)
-curves <- list.files(arguments[1], pattern = "\\.npo$", full.names = TRUE)
+if (length(arguments) < 2) {
+  stop("Usage: nonpareil_summary.R <output.tsv> <library.npo> [<library.npo> ...]")
+}
+output <- arguments[1]
+# In the order of the names, whatever order the files were given in
+curves <- sort(arguments[-1])
 curves <- curves[file.size(curves) > 0]
 
 # Nonpareil.set() stops without any curve, so write only the header then
 if (length(curves) == 0) {
   message("WARNING: no library has a Nonpareil curve, so the summary is empty.")
-  writeLines(paste(c("sample_id", "kappa", "C", "LR", "modelR", "LRstar", "diversity"), collapse = "\t"), arguments[2])
+  writeLines(paste(c("sample_id", "kappa", "C", "LR", "modelR", "LRstar", "diversity"), collapse = "\t"), output)
   quit(save = "no")
 }
 
@@ -31,4 +36,4 @@ values <- matrix(
 )
 
 summary_table <- as.data.frame(values)
-write_tsv(rownames_to_column(summary_table, "sample_id"), arguments[2])
+write_tsv(rownames_to_column(summary_table, "sample_id"), output)

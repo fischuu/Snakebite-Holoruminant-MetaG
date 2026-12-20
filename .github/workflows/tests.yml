@@ -1,0 +1,56 @@
+---
+name: Tests
+
+# The checks that need no cluster, no data and no database. tests/README.md lists all tests, and says what the
+# others need.
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+jobs:
+  python:
+    name: Functions, resource sets, module targets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The version of Snakemake that the run script loads on the cluster
+      - name: Snakemake
+        run: pip install snakemake==9.27.1 pandas pyyaml
+
+      - name: Every function has a test that notices if it does nothing
+        run: python tests/functions/run.py --prove
+
+      - name: The resource sets fit the cluster
+        run: python tests/resources/check_resource_sets.py
+
+      - name: Each module's target makes its own report, in a dry run
+        run: python tests/reports/check_module_targets.py . snakemake
+
+      - name: The scripts that the shell runs
+        run: |
+          for script in workflow/scripts/*.sh tests/*/*.sh; do bash -n "$script"; done
+
+  r:
+    name: R functions of the reports, and the table scripts
+    runs-on: ubuntu-latest
+    # The image `report` of config/.docker.yml
+    container: rocker/verse:4.4.2
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Every function of the reports has a test that notices if it does nothing
+        run: Rscript tests/functions/run.R --prove
+
+      - name: The joined tables of DIAMOND and CoverM
+        run: |
+          bash tests/diamond_summary/run_test.sh
+          bash tests/coverm_table/run_test.sh
