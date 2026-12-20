@@ -342,8 +342,9 @@ graph <- grViz("
   }
 ")
 
-# Convert to SVG and save as PNG
+# Save as SVG, for the website, and as PNG
 graph_svg <- export_svg(graph)
+writeLines(graph_svg, "flowchart/flowchart.svg")
 rsvg_png(charToRaw(graph_svg), "flowchart/flowchart.png", width = 2876)
 
 
