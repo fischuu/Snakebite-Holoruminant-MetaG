@@ -4,6 +4,8 @@ as such this one is also required to be installed.
 
 In essence, it can also run with smaller Snakemake versions, but it might cause some troubles with the
 slurm executor and the escalation part of the resource allocation, version >8.11 were also running successfully. 
+The profiles have the line `max-checksum-file-size: 0`, which Snakemake knows since version 9.0, so take it out of the
+profile for an older one.
 
 Supports:
 SLURM executor / local execution

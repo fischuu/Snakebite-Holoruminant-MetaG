@@ -1,6 +1,14 @@
 executor: slurm
 # The run script gives --jobs, which wins over this number
 jobs: 5
+# Snakemake decides by the times of the files alone whether an input is new, and not by checksums of files under 1 MB.
+# Snakemake 9 records a job that failed as if it had finished, also the checksums of its inputs. With checksums, it
+# then overlooks a small input that changed, such as a table that an earlier step made new: the next start doesn't
+# run the failed job again, and keeps the old results after it. The price: a file that is written again with the same
+# content makes the jobs that read it run again. Still overlooked after a failed job: a setting or the command of its
+# rule that changed, and an input that became empty. Then start the rule with --forcerun <rule>.
+# The line needs Snakemake 9.0 or newer, as an older one doesn't know it.
+max-checksum-file-size: 0
 default-resources:
     runtime: 30
     mem_mb: 16000

@@ -307,6 +307,7 @@ A profile holds the settings of a cluster, as @sec-cluster explains. The reposit
 ```
 executor: slurm
 jobs: 5
+max-checksum-file-size: 0
 default-resources:
     runtime: 30
     mem_mb: 16000
@@ -315,8 +316,7 @@ default-resources:
     slurm_account: "project_XXXXXXX"
 ```
 
-`slurm_account` is the project that pays for the jobs, so change it to yours. On a system where local disk has to be requested, add `gres` here, and set `nvme` in the resource sets accordingly.
-in the resource sets accordingly.
+`slurm_account` is the project that pays for the jobs, so change it to yours. `max-checksum-file-size: 0` makes Snakemake decide by the times of the files alone whether an input is new. Otherwise it compares checksums of files under 1 MB, and it overlooks a small input that changed once the job that read it has failed, as @sec-troubleshooting explains. The line needs Snakemake 9.0 or newer. On a system where local disk has to be requested, add `gres` here, and set `nvme` in the resource sets accordingly.
 
 ## Checking the setup
 

@@ -66,6 +66,31 @@ This is no error. The binners, MAGScoT, Bakta, DRAM and Proteinortho write an em
 log, and the run goes on, so one poor sample doesn't stop the others. Search the logs for `WARNING` to see where it
 happened. A damaged or cut-off file still stops the run.
 
+*A job has failed, and the next start doesn't run it again*
+
+Snakemake 9 records a job that failed as if it had finished: the checksums of its inputs under 1 MB, its settings and
+its command. Then it removes the results of that job. If the steps after it have results from an earlier run, Snakemake
+finds no reason at the next start to run the job again. It says "Nothing to be done", or it runs other jobs and leaves
+this one out, and the results after it stay the old ones. This concerns a project that runs again after a change, such
+as a new value in `config/config.yaml` or an update of the pipeline, and not its first run.
+
+So after a run that ended with a failed job, look at the list of jobs of the next start, which `-n` prints without
+starting anything: the rule that failed has to be in it. If it is missing, start it with `--forcerun`, and the steps
+after it run again too:
+
+```bash
+bash run_Snakebite-Holoruminant-MetaG.sh <target> --forcerun <rule>
+```
+
+This runs the rule for all samples. For one sample, give the result that the failed job should have written in place
+of the rule. Snakemake names it under `output:` where it reports the failed job.
+
+The profiles of the pipeline set `max-checksum-file-size: 0` since version 0.7.1, which solves one of these cases.
+Snakemake then decides by the times of the files alone whether an input is new, so it sees an input that changed, such
+as a small table that an earlier step made new. A project that was set up before needs that line in its own
+`config/profiles/<cluster>/config.yaml`, and the line needs Snakemake 9.0 or newer. A changed setting, a changed
+command and an input that became empty are still overlooked, so look at the list of jobs also with that line.
+
 ## After an update of the pipeline
 
 *Snakemake wants to run finished rules again*

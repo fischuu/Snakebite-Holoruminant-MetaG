@@ -3,6 +3,22 @@
 
 Version 0.7.*:
 -----------
+1: The profiles Roihu and Migale set max-checksum-file-size: 0. Snakemake 9 records a job that failed as if it had
+    finished, with the checksums of its inputs under 1 MB, its settings and its command, and then removes the results
+    of that job. If the steps after it have results from an earlier run, the next start finds no reason to run the job
+    again: it says "Nothing to be done", or runs other jobs, and the results after the failed job stay the old ones.
+    With the new line, Snakemake decides by the times of the files alone whether an input is new, so it sees an input
+    that changed. In this pipeline that is a small table which an earlier step made new, as the sample sheet is not
+    an input of any rule. The line doesn't help if a setting or the command of the failed job's rule changed, as
+    after a new value in config.yaml or an update of the pipeline, or if an input became empty: then start the rule
+    with --forcerun <rule>, see docs/10-Troubleshooting.md. The price of the line: a file that is written again with
+    the same content makes the jobs that read it run again. No rule changed, so nothing runs again because of this
+    version. The line needs Snakemake 9.0 or newer, and the run script loads 9.27.1. With Snakemake 8, take it out of
+    the profile. A project has its own profile: add the line to config/profiles/<cluster>/config.yaml of the project.
+    Tried with small workflows and local jobs, with Snakemake 9.11.8 and 9.27.1: a changed input was overlooked
+    without the line and seen with it, a changed setting, a changed command and an empty input were overlooked with
+    and without it, and --forcerun made the failed job run in each of these. Not tried: on Roihu, with SLURM, with
+    the pipeline itself, and with Snakemake 8.
 0: A revision of the whole pipeline after a review of 0.6.14: mistakes corrected, all rules written the same way,
     nearly every rule tried again with more resources after a failure, and new settings. RELEASE_NOTES has the short
     version for users.
