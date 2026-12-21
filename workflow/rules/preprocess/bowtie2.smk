@@ -30,7 +30,15 @@ rule preprocess__bowtie2__build:
 
 
 rule preprocess__bowtie2__map:
-    """Map one library against one host genome, as one step of the decontamination chain"""
+    """Map one library against one host genome, as one step of the decontamination chain, and keep the pairs without host
+
+    One stream, without a file of the alignments: bowtie2 writes every line to the statistics and the counts per sequence
+    of the host, and to samtools fastq, which keeps the pairs with neither mate on this host (-f 12) for the next step of
+    the chain. bowtie2 writes the two mates of a pair one after the other, so they need no sort by name, and --reorder
+    keeps the order of the input, whatever the number of threads. Before 0.9, a sorted CRAM was written first, and the
+    statistics, the counts and the reads were made from it in jobs of their own: the reads and numbers are the same, see
+    the CHANGELOG.
+    """
     input:
         forward_=reads_for_host_mapping(1),
         reverse_=reads_for_host_mapping(2),
@@ -38,17 +46,19 @@ rule preprocess__bowtie2__map:
         genome=HOST_FASTA,
         fai=HOST_FAI,
     output:
-        cram=temp(HOST_CRAM),
+        forward_=temp(HOST_MAPPING / "non{genome}" / f"{LIBRARY}_1.fq.gz"),
+        reverse_=temp(HOST_MAPPING / "non{genome}" / f"{LIBRARY}_2.fq.gz"),
         counts=HOST_COUNTS / "{genome}" / f"{LIBRARY}.chr_alignment_counts.tsv",
+        stats=HOST_MAPPING / "{genome}" / f"{LIBRARY}.stats.txt",
+        flagstats=HOST_MAPPING / "{genome}" / f"{LIBRARY}.flagstats.txt",
     log:
         HOST_MAPPING / "{genome}" / f"{LIBRARY}.log",
     benchmark:
         HOST_MAPPING / "benchmark/{genome}" / f"{LIBRARY}.tsv"
     params:
-        sort_memory=params["preprocess"]["bowtie2"]["samtools"]["mem_per_thread"],
         rg_id=compose_rg_id,
         rg_extra=compose_rg_extra,
-        compression=COMPRESSION_TEMP,
+        compression=COMPRESSION,
     container:
         docker["bowtie2"]
     threads: esc("cpus", "preprocess__bowtie2__map")
@@ -63,66 +73,50 @@ rule preprocess__bowtie2__map:
         """
         try_log={log}.try{resources.attempt}
         exec > "$try_log" 2>&1
-        debug "library={wildcards.sample_id}.{wildcards.library_id} genome={wildcards.genome} threads={threads} sort_memory={params.sort_memory}"
+        debug "library={wildcards.sample_id}.{wildcards.library_id} genome={wildcards.genome} threads={threads}"
+        debug "forward={input.forward_} reverse={input.reverse_} non_host={output.forward_}"
 
-        # samtools sort leaves "*.tmp.NNNN.bam" spill files behind when a previous attempt was killed
-        find "$(dirname {output.cram})" -name "$(basename {output.cram}).tmp.*.bam" -delete
+        # The named pipes to the statistics and the counts, in a folder of this job's own that is removed however the job
+        # ends (job_tmp is a function of shell.prefix in the Snakefile)
+        job_tmp pipes "$(dirname {output.forward_})/{wildcards.sample_id}.{wildcards.library_id}.pipes.XXXXXX"
+        mkfifo "$pipes/stats" "$pipes/flagstats" "$pipes/counts"
+        samtools stats --reference {input.genome} - < "$pipes/stats" > {output.stats} &
+        stats=$!
+        samtools flagstats - < "$pipes/flagstats" > {output.flagstats} &
+        flagstats=$!
+        # Mapped reads per sequence of the host as samtools idxstats counts them, all lines without flag 4, and the line
+        # "* 0" at the end, as idxstats has it
+        awk -F '\\t' '
+            /^@SQ/ {{
+                for (i = 2; i <= NF; i++) if ($i ~ /^SN:/) {{ name = substr($i, 4); order[++n] = name; mapped[name] = 0 }}
+                next
+            }}
+            /^@/ {{ next }}
+            int($2 / 4) % 2 == 0 {{ mapped[$3]++ }}
+            END {{ for (i = 1; i <= n; i++) print order[i], mapped[order[i]]; print "*", 0 }}
+        ' < "$pipes/counts" > {output.counts} &
+        counts=$!
 
-        debug "forward={input.forward_} reverse={input.reverse_} cram={output.cram}"
-        bowtie2 --threads {threads} --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
+        bowtie2 --threads {threads} --reorder --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
                 -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
-            | samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -M --reference {input.genome} \
-                -o {output.cram} -
+            | tee "$pipes/stats" "$pipes/flagstats" "$pipes/counts" \
+            | samtools view -u -f 12 - \
+            | samtools fastq -N -0 /dev/null -c {params.compression} -@ {threads} \
+                -1 {output.forward_} \
+                -2 {output.reverse_}
 
-        samtools idxstats {output.cram} | awk '{{print $1, $3}}' > {output.counts}
+        # wait returns the status of each, so that a failure of the statistics fails the job
+        wait "$stats"
+        wait "$flagstats"
+        wait "$counts"
 
         mv "$try_log" {log}
         """
 
 
-rule preprocess__bowtie2__extract_nonhost__run:
-    """Write the read pairs with neither mate on this host genome to FASTQ, for the next step of the chain"""
-    input:
-        cram=HOST_CRAM,
-        genome=HOST_FASTA,
-        fai=HOST_FAI,
-    output:
-        forward_=temp(HOST_MAPPING / "non{genome}" / f"{LIBRARY}_1.fq.gz"),
-        reverse_=temp(HOST_MAPPING / "non{genome}" / f"{LIBRARY}_2.fq.gz"),
-    log:
-        HOST_MAPPING / "non{genome}" / f"{LIBRARY}.log",
-    benchmark:
-        HOST_MAPPING / "benchmark/non{genome}" / f"{LIBRARY}.tsv"
-    container:
-        docker["bowtie2"]
-    params:
-        compression=COMPRESSION,
-    threads: esc("cpus", "preprocess__bowtie2__extract_nonhost__run")
-    resources:
-        runtime=esc("runtime", "preprocess__bowtie2__extract_nonhost__run"),
-        mem_mb=esc("mem_mb", "preprocess__bowtie2__extract_nonhost__run"),
-        cpus_per_task=esc("cpus", "preprocess__bowtie2__extract_nonhost__run"),
-        slurm_partition=esc("partition", "preprocess__bowtie2__extract_nonhost__run"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'preprocess__bowtie2__extract_nonhost__run')['nvme']}",
-        attempt=esc("attempt", "preprocess__bowtie2__extract_nonhost__run"),
-    shell:
-        """
-        exec 2> {log}
-        debug "library={wildcards.sample_id}.{wildcards.library_id} genome={wildcards.genome} threads={threads} cram={input.cram}"
-
-        # The pieces that samtools sort writes while it works, in a folder of this job's own next to the output,
-        # removed however the job ends (job_tmp is a function of shell.prefix in the Snakefile)
-        job_tmp sort_tmp "$(dirname {output.forward_})/{wildcards.sample_id}.{wildcards.library_id}.sort.XXXXXX"
-
-        # -f 12: read unmapped and mate unmapped. samtools fastq needs the pairs sorted by name, and
-        # compresses by itself because the names end in .gz. Don't write through ">(pigz ...)": Bash
-        # doesn't wait for that, so the job can end before the file is complete.
-        samtools view -u -f 12 -T {input.genome} {input.cram} \
-            | samtools sort -n -l 0 -m 500M -@ {threads} -T "$sort_tmp/sort" \
-            | samtools fastq -N -0 /dev/null -c {params.compression} -@ {threads} \
-                -1 {output.forward_} \
-                -2 {output.reverse_}
-        """
+# preprocess__bowtie2__map writes the flagstats of a host mapping itself. helpers__samtools__flagstats_cram could make the
+# same file from a CRAM that a run before 0.9 left behind, and Snakemake would stop, as it couldn't choose
+ruleorder: preprocess__bowtie2__map > helpers__samtools__flagstats_cram
 
 
 rule preprocess__bowtie2__store_final:
@@ -174,6 +168,6 @@ rule preprocess__bowtie2__extract_nonhost:
 
 
 rule preprocess__bowtie2:
-    """Run the full host-decontamination chain (index, map, extract, store) for every host"""
+    """Run the full host-decontamination chain (index, map and keep the pairs without host, store) for every host"""
     input:
         rules.preprocess__bowtie2__extract_nonhost.input,

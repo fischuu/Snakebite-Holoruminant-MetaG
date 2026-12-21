@@ -1,3 +1,4 @@
+include: "__functions__.smk"
 include: "diamond.smk"
 include: "kraken2.smk"
 include: "krona.smk"

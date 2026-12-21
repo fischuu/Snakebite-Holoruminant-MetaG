@@ -150,7 +150,7 @@ lambda keyed on the current retry `attempt`: it looks up `rule_name` in `escalat
 ordered list of resource-set names, then indexes into that list by `attempt` (clamped to the last entry).
 Retries are set in one place only, the loop at the bottom of `workflow/Snakefile`: one attempt per resource
 set, so a rule with a single entry isn't retried. In `config/escalation.yaml` every working rule has at least two
-sets, except Kraken2 (a whole node already). Four SAMtools index rules start with `tiny`. The start stops if a line names a set
+sets, except Kraken2 (a whole node already; with `read_annotate: kraken2: batches` above 1, each batch is a rule `read_annotate__kraken2__assign__batch<N>` made in a `for` loop, and takes the line of `read_annotate__kraken2__assign`). Four SAMtools index rules start with `tiny`. The start stops if a line names a set
 that `resource_sets` doesn't have (`missing_resource_sets`), as the first job of that rule would fail otherwise. Don't put `retries:` on a rule. A SLURM job runs its own
 Snakemake on the same Snakefile, and with a rule-level `retries:` that inner Snakemake reruns a failed
 command inside the same job, with the numbers of a resource set the job doesn't have. That's why the loop
@@ -169,6 +169,9 @@ the next host's input (`reads_for_host_mapping` in
 `HOST_NAMES`, or straight from `fastp` if `HOST_NAMES` is empty) are what downstream modules
 (`read_annotate`, `assemble`, `quantify`) consume — see `reads_after_last_host`. Reordering
 `features.yaml["hosts"]` changes which contamination levels are attributable at each stage.
+`preprocess__bowtie2__map` does a whole step in one stream: bowtie2 `--reorder` → `tee` into named pipes for `samtools stats`,
+`flagstats` and an `awk` count per host sequence → `samtools view -f 12 | samtools fastq`. There is no CRAM of the host
+mapping since 0.9; the old chain (sorted CRAM, then stats/extract jobs) gave the same read pairs and numbers.
 
 ### Fast storage, temporary folders and what happens when a job ends
 

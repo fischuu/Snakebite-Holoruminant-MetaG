@@ -59,7 +59,21 @@ With `copy_dbs: "False"` nothing is copied, and the database is read in place.
 
 ### `read_annotate__kraken2__assign`
 
-This is the only rule of the module that handles all samples in one job. Kraken2 loads its database for each run, and with a database in memory it's much quicker to reuse that one copy for all samples than to copy it for each. This has a consequence: the job gets all samples, so it's long, and if it dies, all samples of this database run again.
+This is the only rule of the module that handles many samples in one job. Kraken2 loads its database for each run, and with a database in memory it's much quicker to reuse that one copy for all samples than to copy it for each. This has a consequence: the job gets all samples, so it's long, and if it dies, or one sample is added, all samples of this database run again.
+
+`read_annotate: kraken2: batches` in `params.yaml` splits the libraries into that many jobs, each with its own copy of the database. With the default 1, there is one job and the rule is `read_annotate__kraken2__assign`, as before version 0.9. With more, each batch is a rule of its own, named `read_annotate__kraken2__assign` with `__batch<N>` at the end, because each has other result files, and a `for` loop around the rule makes them:
+
+```python
+for _batch, _libraries in KRAKEN2_BATCHES:
+    _name = kraken2_rule_name(_batch, _KRAKEN2_BATCH_COUNT)
+    [...]
+    rule read_annotate__kraken2__assign:
+        [...]
+        name:
+            _name
+```
+
+`kraken2_batches` puts a library into a batch by a checksum of its name (CRC-32 of `S.L`), so a new sample changes only the batch it falls into, and the other batches don't run again. All batches take the line of `read_annotate__kraken2__assign` in `escalation.yaml`. A good number is what the 36 hours of `full_node` can take: the job's benchmark file says how long one batch took.
 
 After staging, it loops over the samples:
 
@@ -83,7 +97,7 @@ kraken2 \
 
 Without the option `--output`, Kraken2 writes its per-read output to the standard output, which goes through a pipe into `pigz`. Its messages go to the standard error, and so to the log of the sample.
 
-The wildcard is `{kraken_db}`, so this rule runs once per database in `features.yaml`.
+The wildcard is `{kraken_db}`, so this rule runs once per database in `features.yaml`, and with batches once per batch and database. The log of a job is `results/read_annotate/kraken2/{kraken_db}.log`, with batches `{kraken_db}.batch<N>.log`.
 
 | File in `results/read_annotate/kraken2/{kraken_db}/` | Content |
 |------|---------|

@@ -163,8 +163,13 @@ pipeline, so an update doesn't change the results of a project that is under way
 | `read_annotate: kraken2: extra` | empty | `"--confidence 0.1 --minimum-hit-groups 3"` gives fewer false species |
 | `read_annotate: diamond: names` | per database | How the summary tables read the name of a hit: `families` for names like `<protein>|<family>|<family>` (CAZy, FunGene), `whole` for all others. A new database needs a line only if its names are of the first kind |
 | `assemble: drep: completeness`, `contamination` | 50 and 50 | dRep's own defaults are 75 and 25, and the usual limit for a MAG of medium quality is 10 % contamination. With 50 and 50, poor genomes get into the catalogue |
+| `assemble: drep: quality` | `"checkm1"` | `"checkm2"`: CheckM2 judges the bins first, the tool that judges the MAGs in `mag_annotate`, and dRep takes its numbers instead of running CheckM 1 |
 | `quantify: coverm: genome` and `contig`: `min_read_percent_identity`, `min_read_aligned_percent`, `proper_pairs_only` | 0, 0, and `false` for the MAGs, `true` for the contigs | With 0, a read that matches at 80 % only counts as well. 95 and 75 count only reads that match well |
-| `mag_annotate: bakta: additional_options` | `" --skip-crispr --skip-plot "` | The catalogue is a mixture of species, so `--meta` fits it better: Bakta then finds genes with its model for metagenomes |
+| `mag_annotate: bakta: meta` | `False` | `True`: the catalogue is a mixture of species, so `--meta` fits it better, and Bakta then finds genes with its model for metagenomes |
+
+`read_annotate: kraken2: batches` splits the libraries into that many Kraken2 jobs, each on a whole node with its own copy
+of the database. With 1, the default, all libraries are in one job, as before version 0.9. With more, a new sample runs
+only its batch again, and a failure loses only one batch. A library's batch depends on its name only.
 
 `quantify: coverm: <mode>: methods` lists the methods of CoverM. All methods of a mode are computed in one reading of
 each alignment, and each gets its own table, `results/quantify/coverm/genome.<method>.tsv` and `contig.<method>.tsv`.

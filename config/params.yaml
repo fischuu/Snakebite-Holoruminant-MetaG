@@ -4,13 +4,11 @@ preprocess:
   fastp:
     length_required: 25  # nonpareil requires at least 25bp
     extra: "--trim_poly_g --trim_poly_x"
-  bowtie2:
-    samtools:
-      mem_per_thread: 1G
 
 read_annotate:
   kraken2:
     extra: ""  # Further options of kraken2, e.g. "--confidence 0.1 --minimum-hit-groups 3" for fewer false species
+    batches: 1  # How many jobs share the libraries, each on a whole node and with its own copy of the database. 1: all in one job, as before 0.9. With more, a new sample runs only its batch again, and a failure loses only one batch
   diamond:
     max-target-seqs: 1    # Max. number of hits per query
     names:                # How the summary tables read the name of a hit, for each database of features.yaml. A database without a line here is read as "whole"
@@ -48,6 +46,11 @@ assemble:
     S_ani: 0.95  # Default: 0.95
     nc: 0.1 # Default: 0.1
     extra: " " # Default: ""
+    # Who judges the bins: checkm1, the CheckM 1 that dRep runs itself, as before 0.9. Or checkm2: CheckM2 judges every
+    # bin first (assemble__checkm2__bins, with the database of mag_annotate's CheckM2), and dRep takes its numbers with
+    # --genomeInfo, so the catalogue is chosen with the tool that judges the MAGs in mag_annotate. checkm2 changes which
+    # genomes get into the catalogue, and is what we recommend for a new project
+    quality: "checkm1"
   magscot:
     extra: "--n_iter=1" # The default of 2 can crash when a round has one candidate bin, and the rule then goes on without bins
     threshold : "0.5" # Scoring minimum completeness threshold [default=0.5]"
@@ -81,8 +84,9 @@ quantify:
 mag_annotate:
   bakta:
     # Bakta gets many genomes in one file here, and learns what a gene looks like from all of them together. With
-    # --meta it uses its model for metagenomes instead, which changes the genes it finds: " --meta --skip-crispr "
-    # (--meta leaves the plot out by itself)
+    # meta: True it uses its model for metagenomes instead (--meta), which changes the genes it finds, and leaves the
+    # plot out by itself. False keeps the genes of the versions before 0.9; True is what we recommend for a new project
+    meta: False
     additional_options: " --skip-crispr --skip-plot "
   phylophlan:
     diversity: "high"

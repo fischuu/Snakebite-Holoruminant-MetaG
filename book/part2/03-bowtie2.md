@@ -55,7 +55,7 @@ The pipeline uses it with mostly default options, in three places:
 
 All mapping rules add a read group, `--rg-id` and `--rg`, which marks the reads with their library and sample. Some tools need this, and it also lets you see later where a read came from.
 
-The output goes straight into `samtools sort`, to save disk space, as @sec-module-preprocess shows.
+The output goes straight into `samtools`, to save disk space: for the hosts into `samtools fastq` and the statistics, without a file of the alignments, and for the assemblies and the MAGs into `samtools sort`, as @sec-module-preprocess and @sec-module-assemble show.
 
 ## On real data
 

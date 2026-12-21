@@ -1,8 +1,8 @@
 rule mag_annotate__bakta__run:
     """Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA
 
-    Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With --meta in
-    mag_annotate: bakta: additional_options of the params file it uses its model for metagenomes instead.
+    Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With
+    mag_annotate: bakta: meta: True in the params file it uses its model for metagenomes instead (--meta).
 
     Bakta always keeps a log of its own, bakta.log, next to its results. Two programs that write the same file
     overwrite each other, so the log of this rule, with what Bakta prints, has another name.
@@ -21,7 +21,7 @@ rule mag_annotate__bakta__run:
     params:
         out_dir=BAKTA,
         db=features["databases"]["bakta"],
-        options=params["mag_annotate"]["bakta"]["additional_options"],
+        options=bakta_options(params["mag_annotate"]["bakta"]),
     threads: esc("cpus", "mag_annotate__bakta__run")
     resources:
         runtime=esc("runtime", "mag_annotate__bakta__run"),
@@ -74,7 +74,7 @@ rule mag_annotate__bakta_mags__run:
     params:
         out_dir=BAKTAMAG,
         db=features["databases"]["bakta"],
-        options=params["mag_annotate"]["bakta"]["additional_options"],
+        options=bakta_options(params["mag_annotate"]["bakta"]),
     threads: esc("cpus", "mag_annotate__bakta_mags__run")
     resources:
         runtime=esc("runtime", "mag_annotate__bakta_mags__run"),

@@ -137,7 +137,7 @@ The copy of the database, the working folder and a folder for the temporary file
 
 ### Bakta
 
-`mag_annotate__bakta__run` annotates the catalogue, which it sees as one genome. The catalogue is a mixture of species, and for that Bakta has `--meta`: it then finds genes with its model for metagenomes, where it otherwise trains one model on all contigs together. The default options don't have `--meta`, so that the genes of a project don't change with an update of the pipeline. For a new project, consider `" --meta --skip-crispr "` (`--meta` leaves the plot out by itself).
+`mag_annotate__bakta__run` annotates the catalogue, which it sees as one genome. The catalogue is a mixture of species, and for that Bakta has `--meta`: it then finds genes with its model for metagenomes, where it otherwise trains one model on all contigs together. `mag_annotate: bakta: meta: True` in `params.yaml` adds it to both Bakta rules (the function `bakta_options`; Bakta 1.9.3 of the image has it, and says that it "only affects CDS prediction"). The default is `False`, so that the genes of a project don't change with an update of the pipeline, and its options stay as they were, so that Snakemake doesn't run Bakta again. For a new project, consider `True`. `--meta` leaves the plot out by itself.
 
 ```bash
 bakta --db {params.db} --force --verbose \
@@ -147,6 +147,7 @@ bakta --db {params.db} --force --verbose \
 
 | Option | Default | Meaning |
 |--------|---------|---------|
+| `mag_annotate: bakta: meta` | `False` | `True` gives Bakta `--meta`, its model for metagenomes |
 | `mag_annotate: bakta: additional_options` | `--skip-crispr --skip-plot` | Skip the search for CRISPR arrays and the circular plot |
 
 `mag_annotate__bakta_mags__run` does the same for the binned contigs of each assembly. They come straight from MAGScoT, so they aren't dereplicated. `mag_annotate__bakta_mags` is the target.

@@ -31,10 +31,84 @@ rule assemble__drep__split_bins:
         """
 
 
+rule assemble__checkm2__bins:
+    """Completeness and contamination of every bin with CheckM2, as the table that dRep takes with --genomeInfo
+
+    Only needed with assemble: drep: quality: checkm2 in the params file. dRep then chooses the genomes of the catalogue
+    by the numbers of the tool that judges the MAGs in mag_annotate, and doesn't run its CheckM 1.
+    """
+    input:
+        bins=_BIN_FILES,
+        reference_data=features["databases"]["checkm2"],
+    output:
+        BIN_QUALITY,
+    log:
+        DREP / "checkm2_bins.log",
+    benchmark:
+        DREP / "benchmark/checkm2_bins.tsv"
+    container:
+        docker["checkm2"]
+    threads: esc("cpus", "assemble__checkm2__bins")
+    resources:
+        runtime=esc("runtime", "assemble__checkm2__bins"),
+        mem_mb=esc("mem_mb", "assemble__checkm2__bins"),
+        cpus_per_task=esc("cpus", "assemble__checkm2__bins"),
+        slurm_partition=esc("partition", "assemble__checkm2__bins"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'assemble__checkm2__bins')['nvme']}",
+        attempt=esc("attempt", "assemble__checkm2__bins"),
+    shell:
+        """
+        try_log={log}.try{resources.attempt}
+        exec > "$try_log" 2>&1
+        workdir={DREP}/checkm2_bins
+        debug "threads={threads} bins={input.bins} reference_data={input.reference_data} workdir=$workdir"
+        rm -rf "$workdir"
+
+        # Without any bin, assemble__drep__run says why
+        if [ -z "$(find {input.bins} -name '*.fa' -print -quit)" ]; then
+            echo "No bin to judge"
+            echo "genome,completeness,contamination" > {output}
+            mv "$try_log" {log}
+            exit 0
+        fi
+
+        checkm2 predict -i {input.bins} -x .fa -o "$workdir" -t {threads} \
+            --database_path {input.reference_data} --remove_intermediates
+
+        # dRep wants the name of each genome's file, and CheckM2 leaves out the .fa
+        awk -F '\\t' -v OFS=, '
+            NR == 1 {{
+                for (i = 1; i <= NF; i++) column[$i] = i
+                if (!("Name" in column && "Completeness" in column && "Contamination" in column)) {{
+                    print "CheckM2 wrote no Name, Completeness or Contamination in its table" > "/dev/stderr"
+                    exit 1
+                }}
+                print "genome", "completeness", "contamination"
+                next
+            }}
+            {{ print $column["Name"] ".fa", $column["Completeness"], $column["Contamination"] }}
+        ' "$workdir/quality_report.tsv" > {output}
+        rm -rf "$workdir"
+        mv "$try_log" {log}
+        """
+
+
+rule assemble__checkm2:
+    """Judge every bin with CheckM2, the way dRep takes it with assemble: drep: quality: checkm2"""
+    input:
+        rules.assemble__checkm2__bins.output,
+
+
 rule assemble__drep__run:
-    """Dereplicate the bins of all assemblies into one set of genomes with dRep"""
+    """Dereplicate the bins of all assemblies into one set of genomes with dRep
+
+    With assemble: drep: quality: checkm2 in the params file, dRep gets the numbers of assemble__checkm2__bins as
+    --genomeInfo (in params.settings[extra]) and runs no CheckM 1. Then the table is the second input, which find skips
+    as it looks for *.fa.
+    """
     input:
         _BIN_FILES,
+        drep_quality_table(params["assemble"]["drep"], BIN_QUALITY),
     output:
         genomes=directory(MAG_GENOMES),
         archives=expand(DREP / "{section}.tar.gz", section=("data", "data_tables")),
@@ -53,7 +127,7 @@ rule assemble__drep__run:
         gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'assemble__drep__run')['nvme']}",
         attempt=esc("attempt", "assemble__drep__run"),
     params:
-        settings=params["assemble"]["drep"],
+        settings=drep_settings(params["assemble"]["drep"], BIN_QUALITY),
         compression=COMPRESSION,
     shell:
         """

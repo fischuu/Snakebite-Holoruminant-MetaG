@@ -51,10 +51,10 @@ Both can have an index, `.bai` for BAM and `.crai` for CRAM, for jumping to a ce
 | `samtools view` | Filters and converts | Everywhere |
 | `samtools index` | Makes `.bai` or `.crai` | `helpers__samtools__index_bam`, `helpers__samtools__index_cram` |
 | `samtools faidx` | Indexes a FASTA for random access | `helpers__samtools__faidx_fa`, `helpers__samtools__faidx_fagz` |
-| `samtools fastq` | Turns alignments back into FASTQ | `preprocess__bowtie2__extract_nonhost__run` |
-| `samtools flagstats` | A short summary by flags | `helpers__samtools__flagstats_cram` |
-| `samtools stats` | A long summary | `preprocess__samtools__stats_cram`, `quantify__samtools__stats_cram` |
-| `samtools idxstats` | Reads per reference sequence | `helpers__samtools__idxstats_cram`, `preprocess__bowtie2__map` |
+| `samtools fastq` | Turns alignments back into FASTQ | `preprocess__bowtie2__map` |
+| `samtools flagstats` | A short summary by flags | `helpers__samtools__flagstats_cram`, `preprocess__bowtie2__map` |
+| `samtools stats` | A long summary | `preprocess__bowtie2__map`, `quantify__samtools__stats_cram` |
+| `samtools idxstats` | Reads per reference sequence | `helpers__samtools__idxstats_cram` (`preprocess__bowtie2__map` counts the same with `awk`, as it has no sorted file) |
 | `samtools coverage` | Coverage per reference sequence | `assemble__maxbin2__run` |
 
 ## Reading the summaries

@@ -206,6 +206,24 @@ class Assemble(unittest.TestCase):
         self.assertEqual(self.functions(ALIGN_EXT="bam").assembly_bams(wildcards(assembly_id="a1"))[1], Path("map/a1.s1.L2.mapped.bam"))
 
 
+    def test_drep_quality(self):
+        f, table = self.functions(), Path("drep/checkm2_bins.csv")
+        before = {"completeness": 50, "contamination": 50, "P_ani": 0.9, "S_ani": 0.95, "nc": 0.1, "extra": " "}
+        # checkm1, also from a params file before 0.9 without quality: dRep's settings as they were, and no table as input
+        self.assertEqual(f.drep_settings({**before, "quality": "checkm1"}, table), before)
+        self.assertEqual(list(f.drep_settings({**before, "quality": "checkm1"}, table)), list(before))
+        self.assertEqual(f.drep_settings(before, table), before)
+        self.assertEqual(f.drep_quality_table(before, table), [])
+        # checkm2: the table as input, and as --genomeInfo in extra
+        self.assertEqual(f.drep_settings({**before, "quality": "checkm2"}, table), {**before, "extra": "--genomeInfo drep/checkm2_bins.csv"})
+        self.assertEqual(f.drep_settings({**before, "extra": "--SkipSecondary", "quality": "checkm2"}, table)["extra"],
+                         "--SkipSecondary --genomeInfo drep/checkm2_bins.csv")
+        self.assertEqual(f.drep_quality_table({**before, "quality": "checkm2"}, table), [table])
+        for wrong in ("CheckM2", "checkm", ""):
+            with self.assertRaisesRegex(ValueError, f'assemble: drep: quality is "{wrong}" in params.yaml'):
+                f.drep_settings({**before, "quality": wrong}, table)
+
+
 class OtherModules(unittest.TestCase):
     def coverm(self, **settings):
         mode = {"methods": ["count", "tpm"], "proper_pairs_only": False, "min_read_percent_identity": 0, "min_read_aligned_percent": 0, **settings}
@@ -236,6 +254,36 @@ class OtherModules(unittest.TestCase):
             with self.assertRaises(ValueError) as stopped:
                 self.coverm(**{setting: value}).coverm_filters("genome")
             self.assertIn(f"quantify: coverm: genome: {setting} in the params file is {value!r}", str(stopped.exception))
+
+    def test_kraken2_batches(self):
+        f = rules("read_annotate/__functions__.smk")
+        libraries = [("s1", "L1"), ("s1", "L2"), ("s2", "L1"), ("s3", "L1")]
+        # one batch: all libraries in one job, in the order of the sheet, under the rule's name from before 0.9
+        self.assertEqual(f.kraken2_batches(libraries, 1), [(0, libraries)])
+        self.assertEqual(f.kraken2_rule_name(0, 1), "read_annotate__kraken2__assign")
+        # CRC-32 of "s1.L1", "s1.L2", "s2.L1", "s3.L1" with cksum -o 3: 252090655, 2517616805, 498284273, 2769244564,
+        # so modulo 3 the batches 1, 2, 2, 1, and batch 0 is empty and left out
+        three = [(1, [("s1", "L1"), ("s3", "L1")]), (2, [("s1", "L2"), ("s2", "L1")])]
+        self.assertEqual(f.kraken2_batches(libraries, 3), three)
+        self.assertEqual(f.kraken2_batches(libraries, "3"), three)
+        self.assertEqual(f.kraken2_rule_name(2, 3), "read_annotate__kraken2__assign__batch2")
+        # a library taken out doesn't move the others
+        self.assertEqual(f.kraken2_batches(libraries[1:], 3), [(1, [("s3", "L1")]), (2, [("s1", "L2"), ("s2", "L1")])])
+        for wrong in (0, -2, "two", 1.5, True, None):
+            with self.assertRaisesRegex(ValueError, f'kraken2: batches is "{wrong}" in params.yaml'):
+                f.kraken2_batches(libraries, wrong)
+
+    def test_bakta_options(self):
+        f = rules("mag_annotate/__functions__.smk")
+        # off: the options exactly as before, so that Snakemake sees the same params
+        self.assertEqual(f.bakta_options({"additional_options": " --skip-crispr --skip-plot ", "meta": False}), " --skip-crispr --skip-plot ")
+        self.assertEqual(f.bakta_options({"additional_options": " --skip-crispr "}), " --skip-crispr ")
+        self.assertEqual(f.bakta_options({"additional_options": " --skip-crispr --skip-plot ", "meta": True}), " --skip-crispr --skip-plot --meta ")
+        # not twice, if additional_options has it already
+        self.assertEqual(f.bakta_options({"additional_options": "--meta", "meta": True}), "--meta")
+        for wrong in ("True", "yes", 1, None):
+            with self.assertRaisesRegex(ValueError, f'bakta: meta is "{wrong}"'):
+                f.bakta_options({"additional_options": "", "meta": wrong})
 
     def phylophlan(self, entries):
         f = rules("mag_annotate/__functions__.smk", features={"databases": {"phylophlan": entries}})

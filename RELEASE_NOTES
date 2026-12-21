@@ -1,3 +1,24 @@
+# Version 0.9.0
+################################################################################
+
+Host removal runs in one job per host and library, without a CRAM of all reads, and gives the same clean read pairs
+and statistics. New settings: Kraken2 in batches, CheckM2 for dRep, --meta for Bakta. Their defaults keep the numbers
+of 0.8, and nothing runs again because of them.
+
+What you do in a project that is under way:
+- Start the next run once with --rerun-triggers mtime, as the command of the host removal changed:
+
+     bash run_Snakebite-Holoruminant-MetaG.sh <target> --rerun-triggers mtime
+
+  Without it, Snakemake runs the host removal and everything after it again.
+- The lines of preprocess__bowtie2__extract_nonhost__run and preprocess__samtools__stats_cram in your
+  config/escalation.yaml, and preprocess: bowtie2: samtools: mem_per_thread in your params.yaml, do nothing any more.
+  The start warns about them; take them out when you like.
+- The clean reads are now in the order of the input, not sorted by name. The read pairs are the same, but their files
+  have other checksums.
+
+For a new project, consider assemble: drep: quality: "checkm2" and mag_annotate: bakta: meta: True.
+
 # Version 0.8.0
 ################################################################################
 

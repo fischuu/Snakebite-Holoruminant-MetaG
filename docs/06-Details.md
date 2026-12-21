@@ -24,6 +24,8 @@ Recompresses the host genomes from `features.yaml` with bgzip into `results/refe
 - `preprocess__bowtie2`: host decontamination. The reads are mapped against each host in the order of
   `features.yaml`, and the pairs with neither mate on that host go on to the next one. The reads left after the
   last host end up in `results/preprocess/bowtie2/decontaminated_reads/`. Without a host, these are fastp's reads.
+  Since version 0.9, one job per host and library maps the reads and writes the statistics and the reads left, in one
+  stream, without a sorted file of the alignments.
 - `preprocess__samtools`: mapping statistics for every host.
 - `preprocess__fastqc`: FastQC of the trimmed reads and of the reads left after each host.
 

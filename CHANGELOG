@@ -1,6 +1,53 @@
 # CHANGELOG
 ##############
 
+Version 0.9.*:
+-----------
+0: Host removal in one stream, Kraken2 in batches, and two settings for the analysis: CheckM2 for dRep, --meta for
+    Bakta. With the defaults, the numbers stay those of 0.8.
+
+    Host removal. preprocess__bowtie2__map now does a whole step of the chain in one job: bowtie2 --reorder writes
+    every line through named pipes to samtools stats, samtools flagstats and a count per sequence of the host, and on
+    to samtools view -f 12 | samtools fastq, which keeps the pairs with neither mate on the host. There is no CRAM of
+    all reads per host any more, and no sort: before, each host and library had five jobs (map and sort to a CRAM,
+    index, stats, flagstats, extract with a sort by name), now one. The result files have the same names. Gone:
+    preprocess__bowtie2__extract_nonhost__run, preprocess__samtools__stats_cram, the setting
+    preprocess: bowtie2: samtools: mem_per_thread, and HOST_CRAM and HOST_CRAI of folders.smk. A ruleorder makes sure
+    that a CRAM left behind by an earlier version doesn't give Snakemake two rules for the flagstats.
+    Compared with the real Bowtie2 2.5.1 and SAMtools 1.18 of the image, on 3 x 1 million read pairs of the example
+    data with PhiX as host: the clean reads are the same read pairs (933448, 948489, 954398), the counts per sequence,
+    the flagstats and all lines SN of samtools stats are the same, except "is sorted". What differs: the clean reads
+    are in the order of the input, not sorted by name, so their files have other checksums; and the parts of samtools
+    stats that need sorted alignments (COV, GCD), or that saw unmapped reads turned around by samtools sort -M (GCC,
+    CHK). The report reads only lines SN. Time in the same container, under emulation on a laptop: 67 to 77 s for the
+    stream of one library, 94 s for the commands of the old chain, which also wrote a CRAM of 71 MB.
+    In a project that is under way, the command of preprocess__bowtie2__map changed and it makes the statistics now,
+    so Snakemake would run the host removal and everything after it again. Start once with --rerun-triggers mtime:
+    tried as a dry run in a copy of a finished project of the real-tools run, which says "Nothing to be done". The
+    lines of the two rules in your escalation.yaml do nothing any more, and the start warns about them.
+
+    Kraken2 in batches. read_annotate: kraken2: batches (default 1) splits the libraries into that many jobs, each with
+    its own copy of the database. A library's batch is CRC-32 of its name modulo the number, so a new sample runs only
+    its batch again. With 1 the rule is read_annotate__kraken2__assign with the same command and files as before,
+    so nothing runs again (tried: Snakemake counts the spaces in front of a command as part of it, so the command
+    keeps its old indentation inside the loop). With more, each batch is a rule named
+    read_annotate__kraken2__assign__batch<N>, and all of them take the line of read_annotate__kraken2__assign.
+
+    dRep with CheckM2. assemble: drep: quality: "checkm2" makes a new rule, assemble__checkm2__bins, run CheckM2 on
+    all bins and write its numbers in the table that dRep takes with --genomeInfo; dRep then runs no CheckM 1. The
+    default "checkm1" keeps dRep's settings and command as they were. Tried with the real dRep 3.4.3 of the image on
+    four small genomes and a table in CheckM2's format: it took the numbers, ran no CheckM, filtered by them, and
+    wrote all tables the report reads. CheckM2 itself wasn't run (its database is too large for the laptop); its
+    columns Name, Completeness and Contamination come from the code of CheckM2 1.0.2 in the image.
+
+    Bakta with --meta. mag_annotate: bakta: meta: True gives both Bakta rules --meta (Bakta 1.9.3 has it). False, the
+    default, keeps the options as they were, so Bakta doesn't run again.
+
+    Also: the local link rule of 0.8.0 was tried on the practice SLURM cluster in Docker (tests/escalation): the
+    links are made without a SLURM job. New functions, each with a test: kraken2_batches, kraken2_rule_name,
+    drep_quality, drep_settings, drep_quality_table, bakta_options. Not tried: any of this on Roihu, CheckM2 on bins,
+    Kraken2 with more than one batch on real data (dry runs only).
+
 Version 0.8.*:
 -----------
 0: Rules with names in the shared form, small jobs that don't wait in the queue, and test_error only on request.

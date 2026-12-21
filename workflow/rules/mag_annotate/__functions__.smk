@@ -20,3 +20,17 @@ def phylophlan_sgb_database(part):
         return {"folder": folder or ".", "name": name}[part]
 
     return value
+
+
+def bakta_options(settings):
+    """Bakta's options from mag_annotate: bakta: of the params file: additional_options, and --meta with meta: True
+
+    With meta: False the options are additional_options as they are, so that a project from before 0.9 keeps its
+    params and Snakemake doesn't run Bakta again.
+    """
+    options, meta = settings["additional_options"], settings.get("meta", False)
+    if not isinstance(meta, bool):
+        raise ValueError(f'mag_annotate: bakta: meta is "{meta}" in params.yaml. It has to be True or False.')
+    if meta and "--meta" not in options.split():
+        return f"{options.rstrip()} --meta "
+    return options

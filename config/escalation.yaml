@@ -32,6 +32,7 @@ assemble__bowtie2__bam: small, medium
 assemble__bowtie2__build__run: medium, large
 assemble__bowtie2__map: medium, large
 assemble__concoct__run: large, longrun, highmem_longrun
+assemble__checkm2__bins: medium_nvme, large_nvme
 assemble__drep__catalogue: medium_nvme, large_nvme
 assemble__drep__run: medium_nvme, large_nvme
 assemble__drep__split_bins: small, medium
@@ -76,10 +77,8 @@ helpers__samtools__index_bam: medium, large
 helpers__samtools__index_cram: tiny, small
 
 preprocess__bowtie2__build: medium, large
-preprocess__bowtie2__extract_nonhost__run: small, medium
 preprocess__bowtie2__map: medium, large
 preprocess__fastp__run: medium, large
-preprocess__samtools__stats_cram: small, medium
 preprocess__bowtie2__store_final: small, medium
 
 quantify__bowtie2__build: small, medium

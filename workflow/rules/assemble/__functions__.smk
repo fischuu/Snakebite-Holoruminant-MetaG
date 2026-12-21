@@ -48,3 +48,29 @@ def assembly_alignment_indexes(wildcards):
     """Index (.bai or .crai) of every file from assembly_alignments"""
     suffix = ".bai" if ALIGN_EXT == "bam" else ".crai"
     return [f"{alignment}{suffix}" for alignment in assembly_alignments(wildcards)]
+
+
+def drep_quality(settings):
+    """checkm1 or checkm2, from assemble: drep: quality of the params file"""
+    quality = settings.get("quality", "checkm1")
+    if quality not in ("checkm1", "checkm2"):
+        raise ValueError(f'assemble: drep: quality is "{quality}" in params.yaml. It has to be checkm1 or checkm2.')
+    return quality
+
+
+def drep_settings(settings, quality_table):
+    """The settings of dRep's command: assemble: drep: of the params file without quality, and with checkm2 the table of
+    CheckM2 as --genomeInfo in extra
+
+    With checkm1 they are the settings of the versions before 0.9, so that Snakemake doesn't run dRep again in a project
+    from before.
+    """
+    own = {key: value for key, value in settings.items() if key != "quality"}
+    if drep_quality(settings) == "checkm2":
+        own["extra"] = f"{own.get('extra') or ''} --genomeInfo {quality_table}".strip()
+    return own
+
+
+def drep_quality_table(settings, quality_table):
+    """[] with checkm1, else [the table of CheckM2], as an input of dRep"""
+    return [quality_table] if drep_quality(settings) == "checkm2" else []

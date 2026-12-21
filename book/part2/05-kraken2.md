@@ -55,7 +55,7 @@ Keep these limits in mind:
 
 ## In this pipeline
 
-The rule `read_annotate__kraken2__assign`, which @sec-module-read-annotate explains in detail, runs all samples in one job, so that the database has to be loaded once. It copies the database to `/dev/shm` or to a fast disk first, and it reads it with `--memory-mapping`. This is also why this rule uses the whole node, in the resource set `full_node`.
+The rule `read_annotate__kraken2__assign`, which @sec-module-read-annotate explains in detail, runs all samples in one job, so that the database has to be loaded once, or in a few batches with `read_annotate: kraken2: batches`. It copies the database to `/dev/shm` or to a fast disk first, and it reads it with `--memory-mapping`. This is also why this rule uses the whole node, in the resource set `full_node`.
 
 It uses the reads after fastp and **before** host removal. So the report also tells you how much host DNA there is.
 

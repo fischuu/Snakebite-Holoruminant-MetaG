@@ -13,10 +13,7 @@ results/reads/S.L_{1,2}.fq.gz
         │  preprocess__fastp__run
         ▼
 results/preprocess/fastp/S.L_{1,2}.fq.gz
-        │  preprocess__bowtie2__map                  (first host)
-        ▼
-results/preprocess/bowtie2/bovine/S.L.cram
-        │  preprocess__bowtie2__extract_nonhost__run
+        │  preprocess__bowtie2__map                  (first host, statistics in bovine/)
         ▼
 results/preprocess/bowtie2/nonbovine/S.L_{1,2}.fq.gz
         │  preprocess__bowtie2__map                  (next host)
@@ -99,55 +96,52 @@ The index consists of several files that share the prefix `{output.index}`. Snak
 
 ### `preprocess__bowtie2__map`
 
-This rule maps one library to one host:
+This rule maps one library to one host, and keeps the read pairs that don't map, for the next host or as the clean reads.
+Everything happens in one stream, without a file of the alignments:
 
 ```bash
-bowtie2 --threads {threads} --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
+job_tmp pipes "$(dirname {output.forward_})/{wildcards.sample_id}.{wildcards.library_id}.pipes.XXXXXX"
+mkfifo "$pipes/stats" "$pipes/flagstats" "$pipes/counts"
+samtools stats --reference {input.genome} - < "$pipes/stats" > {output.stats} &
+stats=$!
+samtools flagstats - < "$pipes/flagstats" > {output.flagstats} &
+flagstats=$!
+awk -F '\\t' '[...]' < "$pipes/counts" > {output.counts} &
+counts=$!
+
+bowtie2 --threads {threads} --reorder --rg-id '{params.rg_id}' --rg '{params.rg_extra}' \
         -x {input.index} -1 {input.forward_} -2 {input.reverse_} \
-    | samtools sort -@ {threads} -m {params.sort_memory} -l {params.compression} -M --reference {input.genome} \
-        -o {output.cram} -
-samtools idxstats {output.cram} | awk '{{print $1, $3}}' > {output.counts}
+    | tee "$pipes/stats" "$pipes/flagstats" "$pipes/counts" \
+    | samtools view -u -f 12 - \
+    | samtools fastq -N -0 /dev/null -c {params.compression} -@ {threads} \
+        -1 {output.forward_} \
+        -2 {output.reverse_}
+
+wait "$stats"
+wait "$flagstats"
+wait "$counts"
 ```
 
 Which reads come in depends on the position of the host. The function `reads_for_host_mapping` looks at the order in `HOST_NAMES`: the first host gets fastp's reads, and all others get what the host before left. This is what the output of Snakemake's dry run shows as a chain of jobs, and @sec-chaining explains why it just works: each rule asks for its input, and Snakemake finds the rule that makes it.
 
-The read group options `--rg-id` and `--rg` mark the reads with their library and sample, built by `compose_rg_id` and `compose_rg_extra`. `samtools sort` gets `-M`, which places unmapped reads next to each other according to similarity, and this compresses them better. The output is a CRAM file because of its extension, and CRAM needs the reference sequence, hence `--reference`.
+Reading the stream from left to right:
+
+- Bowtie2 writes its alignments as text. The read group options `--rg-id` and `--rg` mark them with their library and sample, built by `compose_rg_id` and `compose_rg_extra`. `--reorder` keeps the order of the input, whatever the number of threads, so the same reads give the same files every time.
+- `tee` gives every line to three named pipes, and passes it on. A named pipe (`mkfifo`) is a file name that a program writes into and another reads from, without anything on the disk. Behind them, `samtools stats` and `samtools flagstats` write the statistics, and `awk` counts the mapped reads per sequence of the host, the way `samtools idxstats` does. They run in the background (`&`), and `wait` returns the exit status of each, so a failure of the statistics fails the job too.
+- `-f 12` keeps reads with both flags 4 and 8, meaning that the read and its mate are both unmapped. A pair in which only one mate maps is treated as host and removed. This is the careful choice, and it loses a few real microbial reads.
+- `samtools fastq` writes the two files. It needs the two mates of a pair next to each other, and Bowtie2 writes them one after the other. `-N` adds `/1` and `/2` to the names, and `-0 /dev/null` throws away reads that lack this information. It compresses them by itself, because the names end in `.gz`, and `-c` sets the level, from `compression_level` in `config.yaml`.
+
+The pipes are in a folder of the job's own next to the output, made with `job_tmp`, which removes it however the job ends.
+
+The generic rule `helpers__samtools__flagstats_cram` makes a `.flagstats.txt` from any CRAM, and a run of a version before 0.9 can have left a CRAM of a host mapping behind. Then two rules could make the same file, and Snakemake stops rather than choose. The line `ruleorder: preprocess__bowtie2__map > helpers__samtools__flagstats_cram` after the rule tells it which one to take.
+
+Until version 0.8, this was three steps: the alignments were sorted into a CRAM file, and the counts, the statistics and the reads were made from it, the reads after another sort by name. Version 0.9 compared both on the same reads, with the real Bowtie2 and SAMtools of the pipeline's image: the clean reads are the same pairs, the counts and the flagstats are the same, and the numbers of `samtools stats` (its lines `SN`) are the same, except "is sorted". What differs is the order of the clean reads, now that of the input instead of sorted by name, and the parts of `samtools stats` that need sorted alignments or saw reads in another direction: the coverage (`COV`, `GCD`), the bases per cycle (`GCC`) and a checksum (`CHK`). `samtools sort -M` had turned unmapped reads around to pack them better, and `samtools fastq` turned them back. The report reads only the lines `SN`.
 
 The result in `.chr_alignment_counts.tsv` is a simple count of the reads per chromosome.
 
-The CRAM is marked `temp()` because nothing later needs it, and Snakemake removes it as soon as the rules that read it are finished. For that reason it is written with the lowest level of compression, 1, whatever `compression_level` says.
+Until version 0.4.69, the reads were written through `>(pigz ...)`, and this could cut off the files, as @sec-process-substitution-trap explains. If you have clean reads from an earlier version, check them as `RELEASE_NOTES` describes.
 
-One option in `params.yaml` applies here:
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `preprocess: bowtie2: samtools: mem_per_thread` | `1G` | Memory for `samtools sort`, **per thread** |
-
-Make sure that this memory, multiplied by the threads, fits into the job and leaves room for Bowtie2. It can be a reason for a job to be killed.
-
-The line with `find ... -delete` before the mapping removes temporary files of an earlier attempt, as they would disturb `samtools sort`.
-
-### `preprocess__bowtie2__extract_nonhost__run`
-
-This rule writes the reads that didn't map to FASTQ:
-
-```bash
-samtools view -u -f 12 -T {input.genome} {input.cram} \
-    | samtools sort -n -l 0 -m 500M -@ {threads} -T "$sort_tmp/sort" \
-    | samtools fastq -N -0 /dev/null -c {params.compression} -@ {threads} \
-        -1 {output.forward_} \
-        -2 {output.reverse_}
-```
-
-Reading it from left to right:
-
-- `-f 12` keeps reads with both flags 4 and 8, meaning that the read and its mate are both unmapped. A pair in which only one mate maps is treated as host and removed. This is the careful choice, and it loses a few real microbial reads.
-- `samtools sort -n` sorts by name, because `samtools fastq` needs the two mates next to each other. The pieces that it writes while it works go into `$sort_tmp`, a folder of the job's own next to the output, made with `job_tmp`.
-- `samtools fastq` writes the two files. `-N` adds `/1` and `/2` to the names, and `-0 /dev/null` throws away reads that lack this information. It compresses them by itself, because the names end in `.gz`, and `-c` sets the level, from `compression_level` in `config.yaml`.
-
-Until version 0.4.69, this rule wrote through `>(pigz ...)`, and this could cut off the files, as @sec-process-substitution-trap explains. If you have clean reads from an earlier version, check them as `RELEASE_NOTES` describes.
-
-These FASTQ files are temporary as well, as long as they aren't the last of the chain.
+These FASTQ files are temporary, as long as they aren't the last of the chain.
 
 ### `preprocess__bowtie2__store_final`
 
@@ -161,9 +155,9 @@ Since each host removes reads before the next one sees them, you can read how ma
 
 ## Checking the result
 
-### `preprocess__samtools__stats_cram`
+### `preprocess__samtools`
 
-This rule writes `samtools stats` for each mapping, and `preprocess__samtools` asks for these files and for the `flagstats` of the generic rule `helpers__samtools__flagstats_cram`. @sec-tool-samtools explains them. `flagstats` tells you quickly how many reads mapped to a host. In rumen samples, you would expect a share of cow reads, and hardly any human ones. A high human share points to contamination in the lab. The share of each host is a result in its own right.
+`preprocess__bowtie2__map` writes `samtools stats` and `samtools flagstats` for each mapping, and `preprocess__samtools` asks for these files. @sec-tool-samtools explains them. `flagstats` tells you quickly how many reads mapped to a host. In rumen samples, you would expect a share of cow reads, and hardly any human ones. A high human share points to contamination in the lab. The share of each host is a result in its own right.
 
 ### `preprocess__fastqc__fastp` and `preprocess__fastqc__nonhost`
 

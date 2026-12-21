@@ -101,8 +101,8 @@ Let us go through them.
 A `temp()` file is removed as soon as all jobs that need it have finished. In the output above it says "Removing temporary output
 results/sampleA.fastq". This keeps intermediate files from filling your disk, and in metagenomics they can reach terabytes.
 
-The pipeline uses it for intermediate alignments and reads: the CRAM files of each host mapping and the reads left after each host
-are temporary, and only the final decontaminated reads stay.
+The pipeline uses it for intermediate reads: the reads left after each host are temporary, and only the final decontaminated
+reads stay.
 
 Here is a behaviour you need to know about: if a temporary file is gone, Snakemake doesn't rerun its job for that reason alone, as long
 as the results that depend on it are current. Only when a later step needs it again does Snakemake make the temporary file again. So this

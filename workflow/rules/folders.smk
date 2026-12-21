@@ -91,8 +91,6 @@ LIBRARY = "{sample_id}.{library_id}"
 
 HOST_FASTA = HOST_GENOMES / "{genome}.fa.gz"
 HOST_FAI = HOST_GENOMES / "{genome}.fa.gz.fai"
-HOST_CRAM = HOST_MAPPING / "{genome}" / f"{LIBRARY}.cram"
-HOST_CRAI = HOST_MAPPING / "{genome}" / f"{LIBRARY}.cram.crai"
 
 CLEAN_READS = HOST_MAPPING / "decontaminated_reads"
 CLEAN_FORWARD = CLEAN_READS / f"{LIBRARY}_1.fq.gz"
@@ -102,6 +100,7 @@ CLEAN_REVERSE = CLEAN_READS / f"{LIBRARY}_2.fq.gz"
 CONTIGS = ASSEMBLE / config["assembler"] / "{assembly_id}.fa.gz"
 
 MAG_GENOMES = DREP / "dereplicated_genomes"
+BIN_QUALITY = DREP / "checkm2_bins.csv"
 MAG_CATALOGUE = DREP / "dereplicated_genomes.fa.gz"
 MAG_CATALOGUE_FAI = DREP / "dereplicated_genomes.fa.gz.fai"
 MAG_CRAM = MAG_MAPPING / f"{LIBRARY}.cram"

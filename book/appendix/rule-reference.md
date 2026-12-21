@@ -120,38 +120,25 @@ Index one host genome for read mapping
 
 **`preprocess__bowtie2__map`**
 
-Map one library against one host genome, as one step of the decontamination chain
+Map one library against one host genome, as one step of the decontamination chain, and keep the pairs without host One stream, without a file of the alignments: bowtie2 writes every line to the statistics and the counts per sequence of the host, and to samtools fastq, which keeps the pairs with neither mate on this host (-f 12) for the next step of the chain. bowtie2 writes the two mates of a pair one after the other, so they need no sort by name, and --reorder keeps the order of the input, whatever the number of threads. Before 0.9, a sorted CRAM was written first, and the statistics, the counts and the reads were made from it in jobs of their own: the reads and numbers are the same, see the CHANGELOG.
 
 - input: `forward_=reads_for_host_mapping(1)`
 - input: `reverse_=reads_for_host_mapping(2)`
 - input: `index=HOST_INDEX / "{genome}"`
 - input: `genome=HOST_FASTA`
 - input: `fai=HOST_FAI`
-- output: `cram=temp(HOST_CRAM)`
-- output: `counts=HOST_COUNTS / "{genome}" / f"{LIBRARY}.chr_alignment_counts.tsv"`
-- log: `HOST_MAPPING / "{genome}" / f"{LIBRARY}.log"`
-- benchmark: `HOST_MAPPING / "benchmark/{genome}" / f"{LIBRARY}.tsv"`
-- params: `sort_memory=params["preprocess"]["bowtie2"]["samtools"]["mem_per_thread"]`
-- params: `rg_id=compose_rg_id`
-- params: `rg_extra=compose_rg_extra`
-- params: `compression=COMPRESSION_TEMP`
-- container: `bowtie2` (see `config/.docker.yml`)
-- escalation: medium, large
-
-**`preprocess__bowtie2__extract_nonhost__run`**
-
-Write the read pairs with neither mate on this host genome to FASTQ, for the next step of the chain
-
-- input: `cram=HOST_CRAM`
-- input: `genome=HOST_FASTA`
-- input: `fai=HOST_FAI`
 - output: `forward_=temp(HOST_MAPPING / "non{genome}" / f"{LIBRARY}_1.fq.gz")`
 - output: `reverse_=temp(HOST_MAPPING / "non{genome}" / f"{LIBRARY}_2.fq.gz")`
-- log: `HOST_MAPPING / "non{genome}" / f"{LIBRARY}.log"`
-- benchmark: `HOST_MAPPING / "benchmark/non{genome}" / f"{LIBRARY}.tsv"`
+- output: `counts=HOST_COUNTS / "{genome}" / f"{LIBRARY}.chr_alignment_counts.tsv"`
+- output: `stats=HOST_MAPPING / "{genome}" / f"{LIBRARY}.stats.txt"`
+- output: `flagstats=HOST_MAPPING / "{genome}" / f"{LIBRARY}.flagstats.txt"`
+- log: `HOST_MAPPING / "{genome}" / f"{LIBRARY}.log"`
+- benchmark: `HOST_MAPPING / "benchmark/{genome}" / f"{LIBRARY}.tsv"`
+- params: `rg_id=compose_rg_id`
+- params: `rg_extra=compose_rg_extra`
 - params: `compression=COMPRESSION`
 - container: `bowtie2` (see `config/.docker.yml`)
-- escalation: small, medium
+- escalation: medium, large
 
 **`preprocess__bowtie2__store_final`**
 
@@ -176,7 +163,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`preprocess__bowtie2`**
 
-Run the full host-decontamination chain (index, map, extract, store) for every host
+Run the full host-decontamination chain (index, map and keep the pairs without host, store) for every host
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -245,23 +232,9 @@ Target rule: it runs nothing itself and only asks for these files.
 
 ### `preprocess/samtools.smk`
 
-**`preprocess__samtools__stats_cram`**
-
-Mapping statistics of one library on one host genome with samtools stats
-
-- input: `cram=HOST_CRAM`
-- input: `crai=HOST_CRAI`
-- input: `genome=HOST_FASTA`
-- input: `fai=HOST_FAI`
-- output: `HOST_MAPPING / "{genome}" / f"{LIBRARY}.stats.txt"`
-- log: `HOST_MAPPING / "{genome}" / f"{LIBRARY}.stats.log"`
-- benchmark: `HOST_MAPPING / "benchmark/{genome}" / f"{LIBRARY}.stats.tsv"`
-- container: `preprocess` (see `config/.docker.yml`)
-- escalation: small, medium
-
 **`preprocess__samtools`**
 
-Collect samtools stats/flagstats for every host-mapping CRAM
+Collect the samtools stats and flagstats of every library on every host genome (made by preprocess__bowtie2__map)
 
 Target rule: it runs nothing itself and only asks for these files.
 
@@ -391,15 +364,15 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`read_annotate__kraken2__assign`**
 
-Classify every sample against one kraken2 database in a single job Kraken2 can't keep a database in memory from one call to the next, so the database is copied once to fast storage on the node (/dev/shm, else the local disk, and on the last attempt it's read where it is), and every library is classified against that copy. The copy is in a folder of the job's own and is removed however the job ends, except when it's killed with SIGKILL. Kraken2 gets the libraries as fastp left them, with the reads of the hosts still in them, while the other tools of this module get the reads without the hosts.
+Classify the libraries of one batch against one kraken2 database in a single job Kraken2 can't keep a database in memory from one call to the next, so the database is copied once to fast storage on the node (/dev/shm, else the local disk, and on the last attempt it's read where it is), and every library is classified against that copy. The copy is in a folder of the job's own and is removed however the job ends, except when it's killed with SIGKILL. Kraken2 gets the libraries as fastp left them, with the reads of the hosts still in them, while the other tools of this module get the reads without the hosts.
 
-- input: `forwards=[FASTP / f"{sample_id}.{library_id}_1.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
-- input: `reverses=[FASTP / f"{sample_id}.{library_id}_2.fq.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
+- input: `forwards=[FASTP / f"{sample_id}.{library_id}_1.fq.gz" for sample_id, library_id in _libraries]`
+- input: `reverses=[FASTP / f"{sample_id}.{library_id}_2.fq.gz" for sample_id, library_id in _libraries]`
 - input: `database=lambda w: features["databases"]["kraken2"][w.kraken_db]`
-- output: `out_gzs=[KRAKEN2 / "{kraken_db}" / f"{sample_id}.{library_id}.out.gz" for sample_id, library_id in SAMPLE_LIBRARY]`
-- output: `reports=[KRAKEN2 / "{kraken_db}" / f"{sample_id}.{library_id}.report" for sample_id, library_id in SAMPLE_LIBRARY]`
-- log: `KRAKEN2 / "{kraken_db}.log"`
-- benchmark: `KRAKEN2 / "benchmark/{kraken_db}.tsv"`
+- output: `out_gzs=[KRAKEN2 / "{kraken_db}" / f"{sample_id}.{library_id}.out.gz" for sample_id, library_id in _libraries]`
+- output: `reports=[KRAKEN2 / "{kraken_db}" / f"{sample_id}.{library_id}.report" for sample_id, library_id in _libraries]`
+- log: `KRAKEN2 / f"{{kraken_db}}{_suffix}.log"`
+- benchmark: `KRAKEN2 / f"benchmark/{{kraken_db}}{_suffix}.tsv"`
 - params: `out_folder=lambda w: KRAKEN2 / w.kraken_db`
 - params: `extra=params["read_annotate"]["kraken2"]["extra"]`
 - params: `run_in_shm=switch(config["kraken2_shm"], "kraken2_shm")`
@@ -836,16 +809,37 @@ Write every refined bin of all assemblies to its own FASTA, the way dRep takes i
 - container: `assemble` (see `config/.docker.yml`)
 - escalation: small, medium
 
+**`assemble__checkm2__bins`**
+
+Completeness and contamination of every bin with CheckM2, as the table that dRep takes with --genomeInfo Only needed with assemble: drep: quality: checkm2 in the params file. dRep then chooses the genomes of the catalogue by the numbers of the tool that judges the MAGs in mag_annotate, and doesn't run its CheckM 1.
+
+- input: `bins=_BIN_FILES`
+- input: `reference_data=features["databases"]["checkm2"]`
+- output: `BIN_QUALITY`
+- log: `DREP / "checkm2_bins.log"`
+- benchmark: `DREP / "benchmark/checkm2_bins.tsv"`
+- container: `checkm2` (see `config/.docker.yml`)
+- escalation: medium_nvme, large_nvme
+
+**`assemble__checkm2`**
+
+Judge every bin with CheckM2, the way dRep takes it with assemble: drep: quality: checkm2
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.assemble__checkm2__bins.output`
+
 **`assemble__drep__run`**
 
-Dereplicate the bins of all assemblies into one set of genomes with dRep
+Dereplicate the bins of all assemblies into one set of genomes with dRep With assemble: drep: quality: checkm2 in the params file, dRep gets the numbers of assemble__checkm2__bins as --genomeInfo (in params.settings[extra]) and runs no CheckM 1. Then the table is the second input, which find skips as it looks for *.fa.
 
 - input: `_BIN_FILES`
+- input: `drep_quality_table(params["assemble"]["drep"], BIN_QUALITY)`
 - output: `genomes=directory(MAG_GENOMES)`
 - output: `archives=expand(DREP / "{section}.tar.gz", section=("data", "data_tables"))`
 - log: `DREP / "drep.log"`
 - benchmark: `DREP / "benchmark/drep_run.tsv"`
-- params: `settings=params["assemble"]["drep"]`
+- params: `settings=drep_settings(params["assemble"]["drep"], BIN_QUALITY)`
 - params: `compression=COMPRESSION`
 - container: `assemble` (see `config/.docker.yml`)
 - escalation: medium_nvme, large_nvme
@@ -1213,7 +1207,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`mag_annotate__bakta__run`**
 
-Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With --meta in mag_annotate: bakta: additional_options of the params file it uses its model for metagenomes instead. Bakta always keeps a log of its own, bakta.log, next to its results. Two programs that write the same file overwrite each other, so the log of this rule, with what Bakta prints, has another name.
+Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With mag_annotate: bakta: meta: True in the params file it uses its model for metagenomes instead (--meta). Bakta always keeps a log of its own, bakta.log, next to its results. Two programs that write the same file overwrite each other, so the log of this rule, with what Bakta prints, has another name.
 
 - input: `contigs=MAG_CATALOGUE`
 - output: `tsv=BAKTA / "bakta.tsv"`
@@ -1222,7 +1216,7 @@ Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA Bak
 - benchmark: `BAKTA / "benchmark.tsv"`
 - params: `out_dir=BAKTA`
 - params: `db=features["databases"]["bakta"]`
-- params: `options=params["mag_annotate"]["bakta"]["additional_options"]`
+- params: `options=bakta_options(params["mag_annotate"]["bakta"])`
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: medium_nvme, large_nvme
 
@@ -1237,7 +1231,7 @@ Run Bakta over the binned contigs of one assembly, so the bins before dereplicat
 - benchmark: `BAKTAMAG / "benchmark_{assembly_id}.tsv"`
 - params: `out_dir=BAKTAMAG`
 - params: `db=features["databases"]["bakta"]`
-- params: `options=params["mag_annotate"]["bakta"]["additional_options"]`
+- params: `options=bakta_options(params["mag_annotate"]["bakta"])`
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: medium_nvme, large_nvme
 

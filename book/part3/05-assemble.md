@@ -338,10 +338,26 @@ After dRep, the rule checks that there are genomes, and it stops with a message 
 | `assemble: drep: S_ani` | 0.95 | Secondary clustering threshold. 95% ANI is the usual definition of a species |
 | `assemble: drep: nc` | 0.1 | Minimum share of the genome that two genomes must have in common |
 | `assemble: drep: extra` | `" "` | Further options |
+| `assemble: drep: quality` | `"checkm1"` | Who judges completeness and contamination: `checkm1`, the CheckM 1 that dRep runs itself, or `checkm2` |
 
 With the default of `S_ani`, the catalogue holds about one genome per species. For strain-level questions, you would raise it to 0.99.
 
 Note also the permissive limits for completeness and contamination: a genome with 50% contamination is a poor one, dRep's own defaults are 75 and 25, and the usual limit for a MAG of medium quality is 10% contamination. The defaults stay at 50 and 50 so that the catalogue of a project doesn't change with an update of the pipeline. For a new project, consider stricter limits, and look at `results/mag_annotate/summary/mags.tsv` in @sec-module-mag-annotate before using a genome.
+
+### `assemble__checkm2__bins`
+
+dRep judges the bins with CheckM 1, while `mag_annotate` judges the MAGs with CheckM2, which is newer and better with genomes of lineages it has never seen. With `assemble: drep: quality: "checkm2"`, this rule runs CheckM2 on all bins first, with the database of `mag_annotate`, and writes its numbers as the table that dRep takes with `--genomeInfo`:
+
+```bash
+checkm2 predict -i {input.bins} -x .fa -o "$workdir" -t {threads} \
+    --database_path {input.reference_data} --remove_intermediates
+```
+
+CheckM2 names a genome after its file without `.fa`, and dRep wants the name of the file, so an `awk` adds it, and stops if CheckM2's table lacks one of the columns `Name`, `Completeness` and `Contamination`. dRep then runs no CheckM 1, and the table is the second input of `assemble__drep__run`, whose `find` skips it, as it only looks for `*.fa`. `drep_settings` adds `--genomeInfo` to `extra`, and with `checkm1` it gives the settings exactly as before version 0.9, so that Snakemake doesn't run dRep again in a project from before. `assemble__checkm2` is the target.
+
+This was tried with the real dRep of the pipeline's image on four small genomes and a table in CheckM2's format: dRep took the numbers, ran no CheckM, left out the genome with 30% contamination and the one with 40% completeness, kept the more complete of two genomes of one species, and wrote all tables that the report reads. CheckM2 itself wasn't run, as its database is too large for that computer: its column names come from the code of CheckM2 1.0.2 in the image.
+
+`checkm2` changes which genomes get into the catalogue, and with it everything in `quantify` and `mag_annotate`, so it isn't the default. For a new project it's the better choice, together with stricter limits.
 
 ### `assemble__drep__catalogue`
 
