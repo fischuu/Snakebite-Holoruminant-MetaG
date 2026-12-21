@@ -1,4 +1,4 @@
-rule read_annotate__sylph_profile:
+rule read_annotate__sylph__profile:
     """The genomes of the database that are in one library, and their abundance, with sylph"""
     input:
         forwards=CLEAN_FORWARD,
@@ -12,14 +12,14 @@ rule read_annotate__sylph_profile:
         PRE_SYLPH / "benchmark/{sample_id}.{library_id}.tsv"
     container:
         docker["sylph"]
-    threads: esc("cpus", "read_annotate__sylph_profile")
+    threads: esc("cpus", "read_annotate__sylph__profile")
     resources:
-        runtime=esc("runtime", "read_annotate__sylph_profile"),
-        mem_mb=esc("mem_mb", "read_annotate__sylph_profile"),
-        cpus_per_task=esc("cpus", "read_annotate__sylph_profile"),
-        slurm_partition=esc("partition", "read_annotate__sylph_profile"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__sylph_profile')['nvme']}",
-        attempt=esc("attempt", "read_annotate__sylph_profile"),
+        runtime=esc("runtime", "read_annotate__sylph__profile"),
+        mem_mb=esc("mem_mb", "read_annotate__sylph__profile"),
+        cpus_per_task=esc("cpus", "read_annotate__sylph__profile"),
+        slurm_partition=esc("partition", "read_annotate__sylph__profile"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'read_annotate__sylph__profile')['nvme']}",
+        attempt=esc("attempt", "read_annotate__sylph__profile"),
     shell:
         """
         exec 2> {log}

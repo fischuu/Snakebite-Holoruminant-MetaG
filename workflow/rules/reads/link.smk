@@ -1,3 +1,8 @@
+# Making links takes no time, so it runs where Snakemake runs and not as a job of the cluster. Links get no checksums
+localrules:
+    reads__link__run,
+
+
 rule reads__link__run:
     """Symlink one sample's raw reads under the name <sample_id>.<library_id>_1.fq.gz, and _2"""
     input:

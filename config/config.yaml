@@ -25,6 +25,8 @@ compression_level: 6      # 1 (fast, large files) to 9 (small files, very slow) 
 
 result_checksums: "True"  # If "True", each job computes the md5 of its results at its end, and results/<module>/<tool>.md5 lists them. See docs/04-Usage.md
 
+test_error: "False"  # "True" adds the rule test_error, which fails on purpose, to try out retries on a cluster. Only for developers
+
 assembler: "metaspades"  # "metaspades", "megahit" or e.g. "provided". There is no automatic fall-back: if metaSPAdes can't assemble a sample, set "megahit" here. With any other folder name the pipeline expects self-provided assemblies in results/assemble/<name>/<assembly>.fa.gz .
 
 
@@ -51,6 +53,13 @@ metaspades_slots: 10
 # this, and asking for it elsewhere gives "Requested node configuration is not available". All other jobs get $TMPDIR
 # without asking, so `nvme` stays empty, and the sets with _nvme in their name are the same as those without it.
 resource_sets:
+  tiny:  # For steps that take seconds, such as an index of a FASTA. A rule that needs more gets small next
+    runtime: 60
+    mem_mb: 2000
+    cpus: 1
+    partition: "small"
+    nvme: ""
+
   small:
     runtime: 300
     mem_mb: 16000

@@ -1,3 +1,18 @@
+# Version 0.8.0
+################################################################################
+
+Fourteen rules have new names in the shared form <module>__<tool>__<step>, such as read_annotate__sylph__profile.
+The CHANGELOG has the table of the old and the new names. Results and commands are the same, so nothing runs again.
+
+What you do in a project that is under way:
+- Write the new names into your config/escalation.yaml. Until then, the start warns about the old names, and those
+  rules get small, medium, large.
+- If you take the pipeline's new lines for the SAMtools index steps, copy the resource set tiny from the pipeline's
+  config/config.yaml into yours. The start tells you if it is missing.
+
+Also new: the links to the raw reads are made where Snakemake runs, without a job in the queue, and the rule
+test_error, which fails on purpose, only exists with test_error: "True" in config.yaml.
+
 # Version 0.7.0
 ################################################################################
 

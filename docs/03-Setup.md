@@ -23,6 +23,10 @@ your hpc (like queue names).
 
 Please, check also the escalation.yaml file, which organises the escalation levels for all rules.
 
+The smallest set, `tiny` (1 hour, 2 GB, new in 0.8), is for steps that take seconds, such as the index of a FASTA file.
+A project from before 0.8 has no such set, so add it to your `config.yaml` from the pipeline's, as the pipeline's
+`escalation.yaml` names it.
+
 Further settings of this file:
 
 | Setting | What it does |
@@ -33,6 +37,7 @@ Further settings of this file:
 | `kraken2_shm`, `diamond_shm`, `eggnog_shm` | Whether that copy may go into memory (`shm_storage`). With `"False"` it goes to the local disk |
 | `compression_level` | 1 to 9 for the compressed results (reads, assemblies, alignments, bins). 6 is the default. On 2 million read pairs, level 9 took 23 times as long as level 6 for files that were 6 % smaller, and level 1 a third of the time for files 10 % larger |
 | `result_checksums` | `"True"`: every job writes the md5 of its results, see [Usage](04-Usage.md) |
+| `test_error` | `"True"` adds the rule `test_error`, which fails on purpose, to try out retries on a cluster. Only for developers, new in 0.8. Without the line it is off |
 | `assembler` | `metaspades`, `megahit`, or a name of your own for assemblies you provide, see below |
 
 `copy_dbs` and the three `_shm` switches are read however they are written (`"True"`, `true`, `yes`, `on`, `1`, and the
@@ -103,6 +108,7 @@ lines for this file.
 
 A project keeps its own copy of this file. After an update of the pipeline, compare it with the pipeline's: the start
 of a run warns about a line whose rule no longer exists, and a rule without a line gets `small, medium, large`.
+Version 0.8 renamed some rules, and the CHANGELOG has a table of the old and the new names.
 
 For test runs, it is also advisable to keep escalations on a single value to avoid wasting resources.
 

@@ -58,7 +58,7 @@ rule mag_annotate__dram__annotate:
         """
 
 
-rule mag_annotate__fix_dram_annotations_scaffold:
+rule mag_annotate__dram__fix_scaffolds:
     """Patch up DRAM's annotation table (see fix_annotations.py) before distillation"""
     input:
         _DRAM_TABLES / "annotations.tsv",
@@ -72,14 +72,14 @@ rule mag_annotate__fix_dram_annotations_scaffold:
         docker["assemble"]
     params:
         script_folder=SCRIPT_FOLDER,
-    threads: esc("cpus", "mag_annotate__fix_dram_annotations_scaffold")
+    threads: esc("cpus", "mag_annotate__dram__fix_scaffolds")
     resources:
-        runtime=esc("runtime", "mag_annotate__fix_dram_annotations_scaffold"),
-        mem_mb=esc("mem_mb", "mag_annotate__fix_dram_annotations_scaffold"),
-        cpus_per_task=esc("cpus", "mag_annotate__fix_dram_annotations_scaffold"),
-        slurm_partition=esc("partition", "mag_annotate__fix_dram_annotations_scaffold"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__fix_dram_annotations_scaffold')['nvme']}",
-        attempt=esc("attempt", "mag_annotate__fix_dram_annotations_scaffold"),
+        runtime=esc("runtime", "mag_annotate__dram__fix_scaffolds"),
+        mem_mb=esc("mem_mb", "mag_annotate__dram__fix_scaffolds"),
+        cpus_per_task=esc("cpus", "mag_annotate__dram__fix_scaffolds"),
+        slurm_partition=esc("partition", "mag_annotate__dram__fix_scaffolds"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__dram__fix_scaffolds')['nvme']}",
+        attempt=esc("attempt", "mag_annotate__dram__fix_scaffolds"),
     shell:
         """
         exec > {log} 2>&1

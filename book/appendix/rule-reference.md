@@ -153,7 +153,7 @@ Write the read pairs with neither mate on this host genome to FASTQ, for the nex
 - container: `bowtie2` (see `config/.docker.yml`)
 - escalation: small, medium
 
-**`preprocess__store_final_fastq`**
+**`preprocess__bowtie2__store_final`**
 
 Copy the fully preprocessed reads (after the last host, or after fastp without hosts) to their final place A copy and not a hard link, though a link would take no time and no space: after a job, Snakemake sets the time of its outputs to now, and with a link that is the time of the input too, as both are one file. Each rule that read the input before would then be older than its input, and run again at the next start (FastQC, and without hosts Kraken2). With both files in one job, the job itself fails for that reason ("Output ... has older modification time than input ...").
 
@@ -657,7 +657,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 ### `read_annotate/sylph.smk`
 
-**`read_annotate__sylph_profile`**
+**`read_annotate__sylph__profile`**
 
 The genomes of the database that are in one library, and their abundance, with sylph
 
@@ -1115,7 +1115,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 - input: `expand(COVERM / "genome.{method}.tsv", method=coverm_methods("genome"))`
 
-**`quantify__coverm__contig_one`**
+**`quantify__coverm__contig__run`**
 
 CoverM values of the catalogue's contigs in one library: one table with a column per method
 
@@ -1195,23 +1195,23 @@ Annotate the dereplicated MAG catalogue with every configured tool
 
 Target rule: it runs nothing itself and only asks for these files.
 
-- input: `rules.mag_annotate__bakta.output`
+- input: `rules.mag_annotate__bakta__run.output`
 - input: `rules.mag_annotate__bakta_mags.input`
 - input: `rules.mag_annotate__camper.input`
-- input: `rules.mag_annotate__eggnog.output`
-- input: `rules.mag_annotate__quast.output`
+- input: `rules.mag_annotate__eggnog__run.output`
+- input: `rules.mag_annotate__quast__run.output`
 - input: `rules.mag_annotate__checkm2__predict.output`
 - input: `rules.mag_annotate__gtdbtk__classify.output`
 - input: `rules.mag_annotate__dram.input`
 - input: `rules.mag_annotate__dram_mags.input`
-- input: `rules.mag_annotate__proteinortho.output`
-- input: `rules.mag_annotate__phylophlan.output`
+- input: `rules.mag_annotate__proteinortho__run.output`
+- input: `rules.mag_annotate__phylophlan__run.output`
 - input: `rules.mag_annotate__summary.input`
 - input: `PIPELINE_REPORT / "mag_annotate.pdf"`
 
 ### `mag_annotate/bakta.smk`
 
-**`mag_annotate__bakta`**
+**`mag_annotate__bakta__run`**
 
 Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With --meta in mag_annotate: bakta: additional_options of the params file it uses its model for metagenomes instead. Bakta always keeps a log of its own, bakta.log, next to its results. Two programs that write the same file overwrite each other, so the log of this rule, with what Bakta prints, has another name.
 
@@ -1228,7 +1228,7 @@ Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA Bak
 
 **`mag_annotate__bakta_mags__run`**
 
-Run Bakta over the binned contigs of one assembly, so the bins before dereplication An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file. Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta.
+Run Bakta over the binned contigs of one assembly, so the bins before dereplication An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file. Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta__run.
 
 - input: `contigs=MAGSCOT / "{assembly_id}.fa.gz"`
 - output: `tsv=BAKTAMAG / "bakta_{assembly_id}.tsv"`
@@ -1248,6 +1248,14 @@ Run Bakta over the binned contigs of every assembly
 Target rule: it runs nothing itself and only asks for these files.
 
 - input: `expand(BAKTAMAG / "bakta_{assembly_id}.faa", assembly_id=ASSEMBLIES)`
+
+**`mag_annotate__bakta`**
+
+Annotate the MAG catalogue with Bakta
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.mag_annotate__bakta__run.output`
 
 ### `mag_annotate/camper.smk`
 
@@ -1316,7 +1324,7 @@ Annotate the dereplicated genome catalogue with DRAM
 - container: `dram` (see `config/.docker.yml`)
 - escalation: large_nvme, highmem
 
-**`mag_annotate__fix_dram_annotations_scaffold`**
+**`mag_annotate__dram__fix_scaffolds`**
 
 Patch up DRAM's annotation table (see fix_annotations.py) before distillation
 
@@ -1373,7 +1381,7 @@ Annotate the binned contigs of one assembly with DRAM DRAM drops contigs under 2
 - container: `dram` (see `config/.docker.yml`)
 - escalation: large_nvme, highmem
 
-**`mag_annotate__fix_dram_mag_annotations_scaffold`**
+**`mag_annotate__dram_mag__fix_scaffolds`**
 
 Patch up DRAM's annotation table (see fix_annotations.py) before distillation
 
@@ -1421,7 +1429,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 ### `mag_annotate/eggnog.smk`
 
-**`mag_annotate__eggnog`**
+**`mag_annotate__eggnog__run`**
 
 Annotate the MAG catalogue with eggNOG-mapper, which also finds the genes (Prodigal, in its metagenome mode)
 
@@ -1436,6 +1444,14 @@ Annotate the MAG catalogue with eggNOG-mapper, which also finds the genes (Prodi
 - params: `copy_dbs=switch(config["copy_dbs"], "copy_dbs")`
 - container: `eggnog` (see `config/.docker.yml`)
 - escalation: large_nvme, highmem
+
+**`mag_annotate__eggnog`**
+
+Annotate the MAG catalogue with eggNOG-mapper
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.mag_annotate__eggnog__run.output`
 
 ### `mag_annotate/gtdbtk.smk`
 
@@ -1462,7 +1478,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 ### `mag_annotate/phylophlan.smk`
 
-**`mag_annotate__phylophlan`**
+**`mag_annotate__phylophlan__run`**
 
 Assign every dereplicated genome to its closest species-level genome bin (SGB) with PhyloPhlAn
 
@@ -1477,9 +1493,17 @@ Assign every dereplicated genome to its closest species-level genome bin (SGB) w
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: medium_nvme, large_nvme
 
+**`mag_annotate__phylophlan`**
+
+Place every dereplicated genome with PhyloPhlAn
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.mag_annotate__phylophlan__run.output`
+
 ### `mag_annotate/proteinortho.smk`
 
-**`mag_annotate__proteinortho`**
+**`mag_annotate__proteinortho__run`**
 
 Run Proteinortho over the proteins that Bakta found in each assembly Assemblies without proteins, such as those without bins, are left out. With fewer than two others there is nothing to compare, and the table then has only a header.
 
@@ -1491,9 +1515,17 @@ Run Proteinortho over the proteins that Bakta found in each assembly Assemblies 
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: medium, large
 
+**`mag_annotate__proteinortho`**
+
+Run Proteinortho over the proteins of all assemblies
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.mag_annotate__proteinortho__run.output`
+
 ### `mag_annotate/quast.smk`
 
-**`mag_annotate__quast`**
+**`mag_annotate__quast__run`**
 
 Assembly statistics of the MAG catalogue with QUAST
 
@@ -1503,6 +1535,14 @@ Assembly statistics of the MAG catalogue with QUAST
 - benchmark: `QUAST / "benchmark.tsv"`
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: medium, large
+
+**`mag_annotate__quast`**
+
+Assembly statistics of the MAG catalogue with QUAST
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `rules.mag_annotate__quast__run.output`
 
 ### `mag_annotate/summary.smk`
 
@@ -1624,7 +1664,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 ### `contig_annotate/eggnog.smk`
 
-**`contig_annotate__eggnog_find_homology`**
+**`contig_annotate__eggnog__find_homology`**
 
 Search one chunk of proteins in the eggNOG database (eggNOG-mapper with DIAMOND, without annotation)
 
@@ -1640,7 +1680,7 @@ Search one chunk of proteins in the eggNOG database (eggNOG-mapper with DIAMOND,
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: medium_nvme, large_nvme
 
-**`contig_annotate__eggnog_orthology_chunk`**
+**`contig_annotate__eggnog__orthology_chunk`**
 
 Annotate eggNOG-mapper's hits of one chunk, with the database in /dev/shm for speed The chunk jobs on a node share one copy of the database, guarded by flock and a count of the jobs using it, and the last job removes it.
 
@@ -1658,7 +1698,7 @@ Annotate eggNOG-mapper's hits of one chunk, with the database in /dev/shm for sp
 - container: `mag_annotate` (see `config/.docker.yml`)
 - escalation: large_nvme, highmem
 
-**`contig_annotate__eggnog_merge_annotations`**
+**`contig_annotate__eggnog__merge_annotations`**
 
 Join eggNOG-mapper's annotations of all chunks of one assembly, in the order of the proteins Every chunk can start with the line that names the columns (#query ...). Only the first of them is kept.
 
@@ -1815,7 +1855,7 @@ Predict the genes of one assembly with Prodigal: proteins, and their places as G
 - container: `assemble` (see `config/.docker.yml`)
 - escalation: medium, large
 
-**`contig_annotate__cut_prodigal`**
+**`contig_annotate__prodigal__cut`**
 
 Cut the proteins of one assembly into files of contig_annotate: prodigal: split proteins each, for eggNOG-mapper How many files there are is only known when this has run, so it is a checkpoint, and the jobs of eggNOG-mapper appear after it.
 
@@ -2284,7 +2324,7 @@ samtools index of a CRAM
 - log: `"{prefix}.cram.crai.log"`
 - benchmark: `"benchmark/{prefix}.cram.crai.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small, medium
+- escalation: tiny, small
 
 **`helpers__samtools__faidx_fa`**
 
@@ -2295,7 +2335,7 @@ samtools faidx of a plain FASTA
 - log: `"{prefix}.fa.fai.log"`
 - benchmark: `"benchmark/{prefix}.fa.fai.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small, medium
+- escalation: tiny, small
 
 **`helpers__samtools__faidx_fagz`**
 
@@ -2307,7 +2347,7 @@ samtools faidx of a bgzipped FASTA
 - log: `"{prefix}.fa.gz.log"`
 - benchmark: `"benchmark/{prefix}.fa.gz.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small, medium
+- escalation: tiny, small
 
 **`helpers__samtools__idxstats_cram`**
 
@@ -2319,7 +2359,7 @@ samtools idxstats of a CRAM
 - log: `"{prefix}.idxstats.log"`
 - benchmark: `"benchmark/{prefix}.idxstats.tsv"`
 - container: `helpers` (see `config/.docker.yml`)
-- escalation: small, medium
+- escalation: tiny, small
 
 **`helpers__samtools__flagstats_cram`**
 
@@ -2342,8 +2382,8 @@ samtools flagstats of a CRAM
 - output: `"done.txt"`
 - log: `"log_file.txt"`
 - params: `fail_at_sec=20`
-- escalation: small
+- escalation: default
 
 ---
 
-This reference lists 177 rules.
+This reference lists 182 rules.

@@ -105,13 +105,13 @@ DRAM skips a table if it finds nothing of that kind, for example no tRNAs. The r
 
 Like several tools in this module, DRAM starts other programs that use `$TMPDIR`, and on the cluster the inherited value points to a place that the container can't see. So the rule sets its own. The comments in the rules of Bakta and DRAM explain this.
 
-`mag_annotate__fix_dram_annotations_scaffold` then repairs the annotation table with `workflow/scripts/fix_annotations.py`, so that the next step can read it.
+`mag_annotate__dram__fix_scaffolds` then repairs the annotation table with `workflow/scripts/fix_annotations.py`, so that the next step can read it.
 
 `mag_annotate__dram__distill` summarizes the annotation, and writes `genome_stats.tsv`, `metabolism_summary.xlsx`, `product.html` and `product.tsv`. DRAM insists on making its own folder, so the rule works in a temporary one again. `mag_annotate__dram` is the target.
 
 ### DRAM per assembly
 
-The same three steps, but on the binned contigs of each assembly and without the taxonomy: `mag_annotate__dram_mag__annotate`, `mag_annotate__fix_dram_mag_annotations_scaffold` and `mag_annotate__dram_mag__distill`. `mag_annotate__dram_mags` is the target, and `mag_annotate__dram_mag` asks for the same under the name that the rules have. The results are in `results/mag_annotate/dram_mags/{assembly_id}/`.
+The same three steps, but on the binned contigs of each assembly and without the taxonomy: `mag_annotate__dram_mag__annotate`, `mag_annotate__dram_mag__fix_scaffolds` and `mag_annotate__dram_mag__distill`. `mag_annotate__dram_mags` is the target, and `mag_annotate__dram_mag` asks for the same under the name that the rules have. The results are in `results/mag_annotate/dram_mags/{assembly_id}/`.
 
 DRAM drops contigs under 2,500 bp, and it stops with an error if none is left. That happens for an assembly without bins, which has an empty file after MAGScoT (@sec-module-assemble). The rule counts the contigs first, and if there is nothing for DRAM, it writes a `WARNING` to `annotate_{assembly_id}.log` and leaves all tables of this assembly empty.
 
@@ -137,7 +137,7 @@ The copy of the database, the working folder and a folder for the temporary file
 
 ### Bakta
 
-`mag_annotate__bakta` annotates the catalogue, which it sees as one genome. The catalogue is a mixture of species, and for that Bakta has `--meta`: it then finds genes with its model for metagenomes, where it otherwise trains one model on all contigs together. The default options don't have `--meta`, so that the genes of a project don't change with an update of the pipeline. For a new project, consider `" --meta --skip-crispr "` (`--meta` leaves the plot out by itself).
+`mag_annotate__bakta__run` annotates the catalogue, which it sees as one genome. The catalogue is a mixture of species, and for that Bakta has `--meta`: it then finds genes with its model for metagenomes, where it otherwise trains one model on all contigs together. The default options don't have `--meta`, so that the genes of a project don't change with an update of the pipeline. For a new project, consider `" --meta --skip-crispr "` (`--meta` leaves the plot out by itself).
 
 ```bash
 bakta --db {params.db} --force --verbose \
@@ -218,5 +218,5 @@ Start with `summary/mags.tsv`, which has one line per genome to sort and filter.
 - Many rules work in a temporary folder, because the tools insist on creating their own.
 - Some rules run on the catalogue, and others per assembly.
 - `results/mag_annotate/summary/mags.tsv` has quality, taxonomy and RNA genes of every genome in one table.
-- An assembly without bins gets empty results from Bakta and DRAM, and `mag_annotate__proteinortho` leaves it out.
-- `mag_annotate__proteinortho` needs at least two assemblies with proteins to find anything.
+- An assembly without bins gets empty results from Bakta and DRAM, and `mag_annotate__proteinortho__run` leaves it out.
+- `mag_annotate__proteinortho__run` needs at least two assemblies with proteins to find anything.

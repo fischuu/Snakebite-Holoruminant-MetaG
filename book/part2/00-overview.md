@@ -126,7 +126,7 @@ Each tool runs in a container, so its version is fixed by the image in `config/.
 | DRAM | 1.5.0 | `fischuu/hrp_dram:0.4` | `mag_annotate` |
 | CAMPER | 1.0.13 | `fischuu/hrp_camper:0.1` | `mag_annotate`, `contig_annotate` |
 | Bakta | 1.9.3 | `fischuu/hrp_annotate:0.4` | `mag_annotate` |
-| eggNOG-mapper | 2.1.12 | `fischuu/hrp_eggnog:0.1` | `mag_annotate__eggnog` |
+| eggNOG-mapper | 2.1.12 | `fischuu/hrp_eggnog:0.1` | `mag_annotate__eggnog__run` |
 | eggNOG-mapper | 2.1.12 | `fischuu/hrp_annotate:0.4` | `contig_annotate` |
 | Proteinortho | 6.3.1 | `fischuu/hrp_annotate:0.4` | `mag_annotate` |
 | Tiara | 1.0.3 | `quay.io/biocontainers/tiara:1.0.3` | `eukaryote` |

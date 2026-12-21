@@ -117,7 +117,7 @@ A checkpoint has some real drawbacks:
 
 So use one only when you truly need to. Often a simpler way exists. Most tools in this pipeline's binning part get a folder as their input, and handle all the files in it together: dRep takes all bins and returns one folder of genomes, and CheckM2 and GTDB-Tk then process that folder as a whole. No checkpoint is necessary, since **no later job depends on the number of files**. That is why the module `assemble` doesn't need one.
 
-This pipeline uses one checkpoint, in the contig annotation. `contig_annotate__cut_prodigal` splits the predicted proteins of an assembly into chunks of a fixed size, and how many chunks result depends on the assembly. Each chunk then gets its own eggNOG job, which makes the slow annotation run in parallel. @sec-module-contig-annotate explains this in detail.
+This pipeline uses one checkpoint, in the contig annotation. `contig_annotate__prodigal__cut` splits the predicted proteins of an assembly into chunks of a fixed size, and how many chunks result depends on the assembly. Each chunk then gets its own eggNOG job, which makes the slow annotation run in parallel. @sec-module-contig-annotate explains this in detail.
 
 ## Summary
 

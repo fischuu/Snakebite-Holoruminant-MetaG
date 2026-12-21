@@ -43,7 +43,7 @@ grep -v '^#' {output.gtf} > {output.gtfplain}
 
 @sec-tool-prodigal explains the tool. The rule writes proteins to the `.fa` file and positions to the `.gtf` file. Despite the name, that file is in GFF format, as `-f gff` says. The `_plain` version lacks the comment lines. `contig_annotate__prodigal` is the target.
 
-### `contig_annotate__cut_prodigal`
+### `contig_annotate__prodigal__cut`
 
 An assembly can contain many millions of genes, and the search with eggNOG-mapper is slow. So this step cuts the proteins into chunks, which run as separate jobs, using `workflow/scripts/cutProdigal.sh`. A chunk is named after the number of its first protein, with seven digits, so the names sort in the order of the proteins.
 
@@ -57,7 +57,7 @@ You can't know how many chunks there will be before the step has run. This is wh
 
 These rules do what @sec-tool-eggnog describes, in its two steps. Each chunk has its own job in each step.
 
-### `contig_annotate__eggnog_find_homology`
+### `contig_annotate__eggnog__find_homology`
 
 ```bash
 emapper.py -m diamond --data_dir $DATA_DIR --override --no_annot --no_file_comments --cpu {threads} -i {input.files} ...
@@ -65,7 +65,7 @@ emapper.py -m diamond --data_dir $DATA_DIR --override --no_annot --no_file_comme
 
 This is the search with DIAMOND. It only needs the fast DIAMOND database, and this is copied to a folder of the job's own in `nvme_storage` first, if that's configured and the database fits. The copy is removed however the job ends. `--no_annot` stops the program after the search, and leaves a `.emapper.seed_orthologs` file.
 
-### `contig_annotate__eggnog_orthology_chunk`
+### `contig_annotate__eggnog__orthology_chunk`
 
 ```bash
 emapper.py --data_dir $DATA_DIR \
@@ -83,7 +83,7 @@ This step turns the hits into annotations. It reads a big database all the time,
 
 Lock and counter are next to the copy, not in it, so all jobs lock the same file, also while the copy is removed. Before version 0.6.1, the lock was a folder in the copy: a job killed while copying left it there, and the other jobs on the node waited until their time limit. A job that failed was never counted out, so the copy stayed. Only a job killed with `SIGKILL` can still leave the counter too high, and then the copy remains until the node cleans it up. With `copy_dbs: "False"`, all this is skipped.
 
-### `contig_annotate__eggnog_merge_annotations`
+### `contig_annotate__eggnog__merge_annotations`
 
 This rule joins the chunks into `eggnog_output.emapper.annotations`, in the order of the proteins. Each chunk starts with the line that names the columns (`#query ...`), and only the first of them is kept:
 

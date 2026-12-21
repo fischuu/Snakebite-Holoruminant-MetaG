@@ -1,4 +1,4 @@
-rule mag_annotate__bakta:
+rule mag_annotate__bakta__run:
     """Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA
 
     Bakta learns what a gene looks like from all contigs it gets, so here from a mixture of species. With --meta in
@@ -22,14 +22,14 @@ rule mag_annotate__bakta:
         out_dir=BAKTA,
         db=features["databases"]["bakta"],
         options=params["mag_annotate"]["bakta"]["additional_options"],
-    threads: esc("cpus", "mag_annotate__bakta")
+    threads: esc("cpus", "mag_annotate__bakta__run")
     resources:
-        runtime=esc("runtime", "mag_annotate__bakta"),
-        mem_mb=esc("mem_mb", "mag_annotate__bakta"),
-        cpus_per_task=esc("cpus", "mag_annotate__bakta"),
-        slurm_partition=esc("partition", "mag_annotate__bakta"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__bakta')['nvme']}",
-        attempt=esc("attempt", "mag_annotate__bakta"),
+        runtime=esc("runtime", "mag_annotate__bakta__run"),
+        mem_mb=esc("mem_mb", "mag_annotate__bakta__run"),
+        cpus_per_task=esc("cpus", "mag_annotate__bakta__run"),
+        slurm_partition=esc("partition", "mag_annotate__bakta__run"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__bakta__run')['nvme']}",
+        attempt=esc("attempt", "mag_annotate__bakta__run"),
     shell:
         """
         exec > {log} 2>&1
@@ -58,7 +58,7 @@ rule mag_annotate__bakta_mags__run:
     An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason
     to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file.
 
-    Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta.
+    Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta__run.
     """
     input:
         contigs=MAGSCOT / "{assembly_id}.fa.gz",
@@ -96,7 +96,7 @@ rule mag_annotate__bakta_mags__run:
             exit 0
         fi
 
-        # A folder of this job's own for tRNAscan-SE, see mag_annotate__bakta
+        # A folder of this job's own for tRNAscan-SE, see mag_annotate__bakta__run
         job_tmp tmp_dir "/tmp/bakta_mags.{wildcards.assembly_id}.XXXXXX"
         export TMPDIR="$tmp_dir"
 
@@ -115,3 +115,9 @@ rule mag_annotate__bakta_mags:
     """Run Bakta over the binned contigs of every assembly"""
     input:
         expand(BAKTAMAG / "bakta_{assembly_id}.faa", assembly_id=ASSEMBLIES),
+
+
+rule mag_annotate__bakta:
+    """Annotate the MAG catalogue with Bakta"""
+    input:
+        rules.mag_annotate__bakta__run.output,

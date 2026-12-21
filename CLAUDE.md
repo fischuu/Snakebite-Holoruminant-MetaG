@@ -96,8 +96,8 @@ Everything a user needs to change lives in `config/`, loaded once at the top of 
 - `config/config.yaml` — top-level: paths to the other config files, `pipeline_folder`, temp-storage
   fallback chain (`shm_storage` → `nvme_storage` → `tmp_storage`), the `assembler` choice
   (`metaspades`/`megahit`/arbitrary name for self-provided assemblies), and `resource_sets` (named SLURM
-  resource profiles: `small`, `medium`, `medium_nvme`, `large`, `large_nvme`, `highmem`, `longrun`,
-  `highmem_longrun`, `full_node`).
+  resource profiles: `tiny`, `small`, `medium`, `medium_nvme`, `large`, `large_nvme`, `highmem`, `longrun`,
+  `highmem_longrun`, `full_node`). `tiny` is for steps that take seconds, such as the index of a FASTA file.
 - `config/features.yaml` — reference host genomes (`hosts:`, order matters — each host is sequentially
   decontaminated against, see below) and database paths for every annotation tool.
 - `config/params.yaml` — per-tool tuning parameters (incomplete/uncalibrated by design; extend as needed). A setting
@@ -134,7 +134,8 @@ Each module is a directory with:
 
 `workflow/Snakefile` includes modules in pipeline order: `helpers` → `reads` → `reference` → `preprocess`
 → `read_annotate` → `assemble` → `quantify` → `mag_annotate` → `contig_annotate` → `eukaryote` → `report`, plus
-`devel/throw_error.smk` (a synthetic `test_error` rule for exercising the escalation/retry machinery).
+`devel/throw_error.smk` (a synthetic `test_error` rule for exercising the escalation/retry machinery, which only exists with
+`test_error: "True"` in `config.yaml`).
 
 `workflow/rules/folders.smk` centralizes every output-path constant (`FASTP`, `KRAKEN2`, `MAGSCOT`, etc.,
 all `pathlib.Path` objects under `results/<module>/...`) — check here first when tracing where a rule's
@@ -144,12 +145,13 @@ output goes or when wiring a new rule into an existing module.
 
 Every rule with a command uses `esc(key, rule_name)` / `esc_val(key, rule_name)` (from
 `workflow/rules/helpers/__functions__.smk`) instead of hardcoding `resources:`/`threads:`. The one exception is
-`reads__link__run`, which only makes links and runs with the defaults of the profile. `esc` returns a
+`reads__link__run`, which only makes links: it is a `localrules:` rule, so it runs where Snakemake runs, not as a SLURM job. `esc` returns a
 lambda keyed on the current retry `attempt`: it looks up `rule_name` in `escalation.yaml` to get an
 ordered list of resource-set names, then indexes into that list by `attempt` (clamped to the last entry).
 Retries are set in one place only, the loop at the bottom of `workflow/Snakefile`: one attempt per resource
 set, so a rule with a single entry isn't retried. In `config/escalation.yaml` every working rule has at least two
-sets, except Kraken2 (a whole node already) and `test_error`. Don't put `retries:` on a rule. A SLURM job runs its own
+sets, except Kraken2 (a whole node already). Four SAMtools index rules start with `tiny`. The start stops if a line names a set
+that `resource_sets` doesn't have (`missing_resource_sets`), as the first job of that rule would fail otherwise. Don't put `retries:` on a rule. A SLURM job runs its own
 Snakemake on the same Snakefile, and with a rule-level `retries:` that inner Snakemake reruns a failed
 command inside the same job, with the numbers of a resource set the job doesn't have. That's why the loop
 sets `restart_times` to 0 when `workflow.remote_exec` is true. `tests/escalation/run_test.sh` tests this on

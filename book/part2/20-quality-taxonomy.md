@@ -37,7 +37,7 @@ Use it for comparing assemblies or assemblers on the same data. Don't compare th
 
 ## In this pipeline
 
-The rule `mag_annotate__quast` runs it on the catalogue, as one file:
+The rule `mag_annotate__quast__run` runs it on the catalogue, as one file:
 
 ```bash
 quast -o {output} -t {threads} {input}
@@ -228,7 +228,7 @@ For building a real phylogenetic tree of your genomes, the main `phylophlan` pro
 
 ## In this pipeline
 
-The rule `mag_annotate__phylophlan` runs it on the dereplicated genomes:
+The rule `mag_annotate__phylophlan__run` runs it on the dereplicated genomes:
 
 ```bash
 phylophlan_assign_sgbs -i {input} \

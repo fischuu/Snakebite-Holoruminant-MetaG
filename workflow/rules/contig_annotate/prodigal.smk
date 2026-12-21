@@ -36,7 +36,7 @@ rule contig_annotate__prodigal__run:
     """
 
 
-checkpoint contig_annotate__cut_prodigal:
+checkpoint contig_annotate__prodigal__cut:
     """Cut the proteins of one assembly into files of contig_annotate: prodigal: split proteins each, for eggNOG-mapper
 
     How many files there are is only known when this has run, so it is a checkpoint, and the jobs of eggNOG-mapper
@@ -55,14 +55,14 @@ checkpoint contig_annotate__cut_prodigal:
         CONTIG_PRODIGAL / "logs/{assembly_id}_cut_prodigal.log",
     benchmark:
         CONTIG_PRODIGAL / "benchmark/{assembly_id}_cut_prodigal.tsv"
-    threads: esc("cpus", "contig_annotate__cut_prodigal")
+    threads: esc("cpus", "contig_annotate__prodigal__cut")
     resources:
-        runtime=esc("runtime", "contig_annotate__cut_prodigal"),
-        mem_mb=esc("mem_mb", "contig_annotate__cut_prodigal"),
-        cpus_per_task=esc("cpus", "contig_annotate__cut_prodigal"),
-        slurm_partition=esc("partition", "contig_annotate__cut_prodigal"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__cut_prodigal')['nvme']}",
-        attempt=esc("attempt", "contig_annotate__cut_prodigal"),
+        runtime=esc("runtime", "contig_annotate__prodigal__cut"),
+        mem_mb=esc("mem_mb", "contig_annotate__prodigal__cut"),
+        cpus_per_task=esc("cpus", "contig_annotate__prodigal__cut"),
+        slurm_partition=esc("partition", "contig_annotate__prodigal__cut"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__prodigal__cut')['nvme']}",
+        attempt=esc("attempt", "contig_annotate__prodigal__cut"),
     container:
         docker["mag_annotate"]
     shell:

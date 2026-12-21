@@ -99,6 +99,18 @@ run_pipeline
 check "the pipeline finishes" 0 $?
 check "one job succeeds" "500M COMPLETED;" "$(jobs_since "$start")"
 
+echo "== Links are made where Snakemake runs, without a SLURM job"
+prepare_project "small"
+: > r1.gz
+: > r2.gz
+start=$(last_job)
+PATH=/pipeline/tests/escalation/stubs:$PATH snakemake -s /pipeline/workflow/Snakefile \
+    --configfile config/config.yaml --profile config/profiles/mini \
+    --restart-times 0 --retries 0 reads__link > run.log 2>&1
+check "the pipeline finishes" 0 $?
+check "both links are there" 2 "$(find results/reads -maxdepth 1 -type l -name 's1.L1_*.fq.gz' | wc -l)"
+check "no SLURM job" "" "$(jobs_since "$start")"
+
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"
     exit 1

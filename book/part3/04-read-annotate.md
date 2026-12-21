@@ -129,7 +129,7 @@ This rule stacks these results into one table with `csvstack`. `read_annotate__s
 
 ## sylph
 
-### `read_annotate__sylph_profile`
+### `read_annotate__sylph__profile`
 
 This is one simple call per library. Unlike the others, it reports genomes rather than taxa, and it needs no mapping or marker gene step:
 

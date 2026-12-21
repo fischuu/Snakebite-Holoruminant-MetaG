@@ -58,7 +58,7 @@ TOOLS = [
     ("DRAM", "dram", "dram", "`mag_annotate`"),
     ("CAMPER", "camper_dram", "camper", "`mag_annotate`, `contig_annotate`"),
     ("Bakta", "bakta", "mag_annotate", "`mag_annotate`"),
-    ("eggNOG-mapper", "eggnog-mapper", "eggnog", "`mag_annotate__eggnog`"),
+    ("eggNOG-mapper", "eggnog-mapper", "eggnog", "`mag_annotate__eggnog__run`"),
     ("eggNOG-mapper", "eggnog-mapper", "mag_annotate", "`contig_annotate`"),
     ("Proteinortho", "proteinortho", "mag_annotate", "`mag_annotate`"),
     ("Tiara", "tiara", "tiara", "`eukaryote`"),

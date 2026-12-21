@@ -114,7 +114,7 @@ Then find out why there are so few reads. The preprocess report shows how many w
 
 ### eggNOG-mapper: waiting forever
 
-Before version 0.6.1, `contig_annotate__eggnog_orthology_chunk` waited for a lock folder `$DATA_DIR/.lock` while another job copied the database. If this other job was killed during the copy, the folder stayed there and other jobs on that node waited until their time limit ran out, with `Another job is copying the DB, waiting...` as the last line of the log. Update the pipeline: the lock is taken with `flock` now, and the system releases it when a job dies.
+Before version 0.6.1, `contig_annotate__eggnog__orthology_chunk` waited for a lock folder `$DATA_DIR/.lock` while another job copied the database. If this other job was killed during the copy, the folder stayed there and other jobs on that node waited until their time limit ran out, with `Another job is copying the DB, waiting...` as the last line of the log. Update the pipeline: the lock is taken with `flock` now, and the system releases it when a job dies.
 
 ### MAGScoT or dRep: no bins
 
@@ -126,7 +126,7 @@ If all assemblies are affected, check the mapping rate and the Nonpareil coverag
 
 A failure in the annotation step can surface later. If `DRAM.py distill` complains about an empty file, then look at the log of the annotation first, and in particular at tRNAscan-SE. See "Containers can't see a file" above.
 
-### `mag_annotate__proteinortho`
+### `mag_annotate__proteinortho__run`
 
 Proteinortho compares assemblies, so it needs at least two with proteins in their MAGs. With fewer, its table has only a header, and the log says so. Before version 0.6.13, the rule failed in that case.
 

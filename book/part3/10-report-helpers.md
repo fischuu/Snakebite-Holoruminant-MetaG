@@ -135,6 +135,6 @@ What to know about it:
 
 The last loop of `workflow/Snakefile` adds this to all rules, so a new rule needs nothing for it. It's on purpose not in the shell commands. Snakemake compares these with the ones of the last run, so with a changed command, every existing project would run everything again.
 
-## The rule `test_error`
+## The rule `test_error` {#sec-test-error}
 
-`workflow/rules/devel/throw_error.smk` has one rule, `test_error`, for testing the resource escalation by hand. It waits for a while and fails on the first attempt. You don't need it for an analysis, and no target asks for it. `tests/escalation/` has replaced it for regular checks.
+`workflow/rules/devel/throw_error.smk` has one rule, `test_error`, for testing the resource escalation by hand. Its first attempt fails after 20 seconds, and the next one, with the next resource set, finishes and writes `done.txt` and `log_file.txt` into the project folder. You don't need it for an analysis, and no target asks for it. Since version 0.8 the rule only exists with `test_error: "True"` in `config/config.yaml`, so that it doesn't show up in the list of rules of a normal project. `tests/escalation/` has replaced it for regular checks.

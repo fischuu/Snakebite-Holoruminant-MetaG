@@ -456,6 +456,9 @@ if not workflow.remote_exec:
     ):
         print(f"[WARN] {problem}")
 
+    if missing_resource_sets(ESCALATION_CONFIG, config["resource_sets"]):
+        raise WorkflowError(missing_resource_sets(ESCALATION_CONFIG, config["resource_sets"]))
+
     from snakemake import __version__ as _snakemake_version
 
     if refused_snakemake(_snakemake_version):

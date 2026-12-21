@@ -22,7 +22,7 @@ results/quantify/index/dereplicated_genomes
         │  quantify__bowtie2__map, with the clean reads of each library
         ▼
 results/quantify/bowtie2/{sample_id}.{library_id}.cram
-        │  quantify__coverm__genome__run, quantify__coverm__contig_one
+        │  quantify__coverm__genome__run, quantify__coverm__contig__run
         ▼
 results/quantify/coverm/{genome,contig}/{sample_id}.{library_id}.tsv  (all methods)
         │  quantify__coverm__genome_aggregate, quantify__coverm__contig_aggregate
@@ -74,7 +74,7 @@ The table of a library has the genomes as rows and one column per method, in the
 
 This rule runs once per method. It takes the column of its method from the table of each library and joins them into one table, using `workflow/scripts/coverm_wide_table.R`, with the MAGs as rows and the libraries as columns. The libraries are those of `samples.tsv`, and not whatever files are in the folder. The target for all methods is `quantify__coverm__genome`.
 
-### `quantify__coverm__contig_one`
+### `quantify__coverm__contig__run`
 
 ```bash
 samtools view -1 -F 4 -T {input.catalogue} {input.alignment} \

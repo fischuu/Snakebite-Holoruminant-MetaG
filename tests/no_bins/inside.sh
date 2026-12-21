@@ -60,7 +60,7 @@ run_pipeline() {  # only the rules tested here, as the results before them are m
     PATH="$PWD/stubs:$PATH" snakemake -s /pipeline/workflow/Snakefile --configfile config/config.yaml --config pipeline_folder=/pipeline/ \
         --cores 4 --retries 0 --keep-going mag_annotate__bakta_mags mag_annotate__dram_mags mag_annotate__proteinortho \
         --allowed-rules mag_annotate__bakta_mags mag_annotate__bakta_mags__run mag_annotate__dram_mags mag_annotate__dram_mag__annotate \
-        mag_annotate__fix_dram_mag_annotations_scaffold mag_annotate__dram_mag__distill mag_annotate__proteinortho > run.log 2>&1
+        mag_annotate__dram_mag__fix_scaffolds mag_annotate__dram_mag__distill mag_annotate__proteinortho > run.log 2>&1
 }
 m=results/mag_annotate
 

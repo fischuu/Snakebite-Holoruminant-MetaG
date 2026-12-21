@@ -125,7 +125,7 @@ rule preprocess__bowtie2__extract_nonhost__run:
         """
 
 
-rule preprocess__store_final_fastq:
+rule preprocess__bowtie2__store_final:
     """Copy the fully preprocessed reads (after the last host, or after fastp without hosts) to their final place
 
     A copy and not a hard link, though a link would take no time and no space: after a job, Snakemake sets the time
@@ -146,14 +146,14 @@ rule preprocess__store_final_fastq:
         CLEAN_READS / "benchmark" / f"{LIBRARY}.tsv"
     container:
         docker["bowtie2"]
-    threads: esc("cpus", "preprocess__store_final_fastq")
+    threads: esc("cpus", "preprocess__bowtie2__store_final")
     resources:
-        runtime=esc("runtime", "preprocess__store_final_fastq"),
-        mem_mb=esc("mem_mb", "preprocess__store_final_fastq"),
-        cpus_per_task=esc("cpus", "preprocess__store_final_fastq"),
-        slurm_partition=esc("partition", "preprocess__store_final_fastq"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'preprocess__store_final_fastq')['nvme']}",
-        attempt=esc("attempt", "preprocess__store_final_fastq"),
+        runtime=esc("runtime", "preprocess__bowtie2__store_final"),
+        mem_mb=esc("mem_mb", "preprocess__bowtie2__store_final"),
+        cpus_per_task=esc("cpus", "preprocess__bowtie2__store_final"),
+        slurm_partition=esc("partition", "preprocess__bowtie2__store_final"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'preprocess__bowtie2__store_final')['nvme']}",
+        attempt=esc("attempt", "preprocess__bowtie2__store_final"),
     shell:
         """
         exec > {log} 2>&1

@@ -1,4 +1,4 @@
-rule mag_annotate__phylophlan:
+rule mag_annotate__phylophlan__run:
     """Assign every dereplicated genome to its closest species-level genome bin (SGB) with PhyloPhlAn"""
     input:
         MAG_GENOMES,
@@ -9,14 +9,14 @@ rule mag_annotate__phylophlan:
         PHYLOPHLAN / "phylophlan_sgb.log",
     benchmark:
         PHYLOPHLAN / "benchmark/phylophlan_sgb.tsv"
-    threads: esc("cpus", "mag_annotate__phylophlan")
+    threads: esc("cpus", "mag_annotate__phylophlan__run")
     resources:
-        runtime=esc("runtime", "mag_annotate__phylophlan"),
-        mem_mb=esc("mem_mb", "mag_annotate__phylophlan"),
-        cpus_per_task=esc("cpus", "mag_annotate__phylophlan"),
-        slurm_partition=esc("partition", "mag_annotate__phylophlan"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__phylophlan')['nvme']}",
-        attempt=esc("attempt", "mag_annotate__phylophlan"),
+        runtime=esc("runtime", "mag_annotate__phylophlan__run"),
+        mem_mb=esc("mem_mb", "mag_annotate__phylophlan__run"),
+        cpus_per_task=esc("cpus", "mag_annotate__phylophlan__run"),
+        slurm_partition=esc("partition", "mag_annotate__phylophlan__run"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__phylophlan__run')['nvme']}",
+        attempt=esc("attempt", "mag_annotate__phylophlan__run"),
     container:
         docker["mag_annotate"]
     params:
@@ -39,3 +39,9 @@ rule mag_annotate__phylophlan:
                                --verbose \
                                --overwrite
         """
+
+
+rule mag_annotate__phylophlan:
+    """Place every dereplicated genome with PhyloPhlAn"""
+    input:
+        rules.mag_annotate__phylophlan__run.output,

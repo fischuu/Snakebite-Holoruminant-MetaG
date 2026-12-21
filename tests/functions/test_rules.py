@@ -262,7 +262,7 @@ class OtherModules(unittest.TestCase):
             assembly_id = "a1"
 
         f = rules("contig_annotate/__functions__.smk", CONTIG_EGGNOG=Path("eggnog"),
-                  checkpoints=types.SimpleNamespace(contig_annotate__cut_prodigal=Checkpoint()),
+                  checkpoints=types.SimpleNamespace(contig_annotate__prodigal__cut=Checkpoint()),
                   glob_wildcards=lambda pattern: asked.append(pattern) or types.SimpleNamespace(i=["01", "00"]),
                   expand=lambda pattern, i, assembly_id: [str(pattern).format(i=x, assembly_id=assembly_id) for x in i])
         w = Wildcards(assembly_id="a1")

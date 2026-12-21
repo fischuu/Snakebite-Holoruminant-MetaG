@@ -39,7 +39,7 @@ Like every database method, it doesn't see what isn't in there. It only looks at
 
 ## In this pipeline
 
-The rule `read_annotate__sylph_profile` runs one call per library, against the database in `features.yaml`, by default GTDB R220:
+The rule `read_annotate__sylph__profile` runs one call per library, against the database in `features.yaml`, by default GTDB R220:
 
 ```bash
 sylph profile {input.db} -1 {input.forwards} -2 {input.reverses} -t {threads} > {output}

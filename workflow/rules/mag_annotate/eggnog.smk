@@ -1,4 +1,4 @@
-rule mag_annotate__eggnog:
+rule mag_annotate__eggnog__run:
     """Annotate the MAG catalogue with eggNOG-mapper, which also finds the genes (Prodigal, in its metagenome mode)"""
     input:
         contigs=MAG_CATALOGUE,
@@ -16,14 +16,14 @@ rule mag_annotate__eggnog:
         prefix="eggnog",
         tmp_storage=config["tmp_storage"],
         copy_dbs=switch(config["copy_dbs"], "copy_dbs"),
-    threads: esc("cpus", "mag_annotate__eggnog")
+    threads: esc("cpus", "mag_annotate__eggnog__run")
     resources:
-        runtime=esc("runtime", "mag_annotate__eggnog"),
-        mem_mb=esc("mem_mb", "mag_annotate__eggnog"),
-        cpus_per_task=esc("cpus", "mag_annotate__eggnog"),
-        slurm_partition=esc("partition", "mag_annotate__eggnog"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__eggnog')['nvme']}",
-        attempt=esc("attempt", "mag_annotate__eggnog"),
+        runtime=esc("runtime", "mag_annotate__eggnog__run"),
+        mem_mb=esc("mem_mb", "mag_annotate__eggnog__run"),
+        cpus_per_task=esc("cpus", "mag_annotate__eggnog__run"),
+        slurm_partition=esc("partition", "mag_annotate__eggnog__run"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__eggnog__run')['nvme']}",
+        attempt=esc("attempt", "mag_annotate__eggnog__run"),
     shell:
         """
         exec 2>> {log}
@@ -38,7 +38,7 @@ rule mag_annotate__eggnog:
             db_size=$(du -sbL {params.db} | cut -f1)
             tmp_avail=$(df --output=avail -B1 "{params.tmp_storage}" | tail -n 1)
             if [ "$db_size" -lt "$tmp_avail" ]; then
-                job_tmp data_dir "{params.tmp_storage}/mag_annotate__eggnog.XXXXXX"
+                job_tmp data_dir "{params.tmp_storage}/mag_annotate__eggnog__run.XXXXXX"
                 cp -r {params.db}/* "$data_dir"
                 debug "eggnog db copied to $data_dir ($(du -sh "$data_dir" 2>/dev/null | cut -f1))"
             else
@@ -57,3 +57,9 @@ rule mag_annotate__eggnog:
                    --output_dir {params.out_dir} \
                    -o {params.prefix}
         """
+
+
+rule mag_annotate__eggnog:
+    """Annotate the MAG catalogue with eggNOG-mapper"""
+    input:
+        rules.mag_annotate__eggnog__run.output,

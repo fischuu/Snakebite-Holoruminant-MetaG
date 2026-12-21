@@ -86,6 +86,15 @@ class Configuration(unittest.TestCase):
         self.assertRegex(idle, r"run no command.*: a__b$")
         self.assertEqual(self.f.escalation_lines_without_effect({"a__b__run": ["small"]}, ["a__b__run"], ["a__b"]), [])
 
+    def test_resource_sets_that_the_configuration_lacks(self):
+        if not hasattr(self.f, "missing_resource_sets"):
+            self.skipTest("The helpers are older than MetaG's: a missing resource set stops the first job, not the start")
+        escalation = {"a__b__run": ["tiny", "small"], "c__d__run": ["tiny"], "e__f__run": ["small", "huge"]}
+        found = self.f.missing_resource_sets(escalation, SETS)
+        self.assertRegex(found, r"doesn't have: huge \(for e__f__run\); tiny \(for a__b__run, c__d__run\)\. Add them")
+        self.assertIsNone(self.f.missing_resource_sets({"a__b__run": ["small", "large"]}, SETS))
+        self.assertIsNone(self.f.missing_resource_sets({}, SETS))
+
     def test_versions_of_snakemake(self):
         for fine in ("8.0.0", "9.11.8", "9.13.7", "9.14.5", "9.27.1", "10.0.0", "9.14.5+12.g1a2b3c"):
             self.assertIsNone(self.f.refused_snakemake(fine), fine)

@@ -37,7 +37,7 @@ Use it to get an overview of the metabolism of a set of MAGs, in particular for 
 
 ## In this pipeline
 
-Each of the two runs has three steps. `mag_annotate__dram__annotate`, `mag_annotate__fix_dram_annotations_scaffold` and `mag_annotate__dram__distill` run on the catalogue. `mag_annotate__dram_mag__annotate`, `mag_annotate__fix_dram_mag_annotations_scaffold` and `mag_annotate__dram_mag__distill` run on the binned contigs of each assembly.
+Each of the two runs has three steps. `mag_annotate__dram__annotate`, `mag_annotate__dram__fix_scaffolds` and `mag_annotate__dram__distill` run on the catalogue. `mag_annotate__dram_mag__annotate`, `mag_annotate__dram_mag__fix_scaffolds` and `mag_annotate__dram_mag__distill` run on the binned contigs of each assembly.
 
 **Note what happens to genome names.** DRAM treats one FASTA file as one genome, but the catalogue is a single file with all MAGs. So DRAM would see one huge genome. The repair step, `workflow/scripts/fix_annotations.py`, writes the part of the contig name before the `@` into the column for the scaffold. So the distillation can tell the MAGs apart, and that's why the contig names matter here as well.
 
@@ -144,7 +144,7 @@ Use it for single, reasonably complete genomes, when you want a standard annotat
 
 | Rule | Input |
 |------|-------|
-| `mag_annotate__bakta` | The whole catalogue, as one input |
+| `mag_annotate__bakta__run` | The whole catalogue, as one input |
 | `mag_annotate__bakta_mags__run` | The binned contigs of each assembly |
 
 So it doesn't run per genome. The catalogue looks like one large genome to Bakta. Its results are still annotated by contig, so you can split them up by the contig names. `--skip-crispr --skip-plot` comes from `params.yaml`. Note that Bakta also has an option `--meta`, which lets the gene prediction expect a mixture: without it, Bakta trains one model on all contigs together, as if they were one genome. The catalogue is a mixture, so `--meta` fits it better. The pipeline doesn't use it by default, so that the genes of a project don't change with an update, and a comment in `params.yaml` gives the line for a new project: `additional_options: " --meta --skip-crispr "`.
@@ -223,9 +223,9 @@ Use it to annotate many genes at once, in a form you can summarize by categories
 
 It's used in two ways, and these differ.
 
-**On all contigs**, as @sec-module-contig-annotate shows, it does both steps, on chunks of proteins from Prodigal: `contig_annotate__eggnog_find_homology` searches, and `contig_annotate__eggnog_orthology_chunk` annotates. `contig_annotate__eggnog_merge_annotations` joins the results.
+**On all contigs**, as @sec-module-contig-annotate shows, it does both steps, on chunks of proteins from Prodigal: `contig_annotate__eggnog__find_homology` searches, and `contig_annotate__eggnog__orthology_chunk` annotates. `contig_annotate__eggnog__merge_annotations` joins the results.
 
-**On the catalogue**, the rule `mag_annotate__eggnog` runs one call with `--itype metagenome --genepred prodigal`. It does the search and the annotation, and the result is in `eggnog.emapper.annotations`. Before version 0.4.74, this call had `--no_annot`, so it stopped after the search, and the genomes got no annotation.
+**On the catalogue**, the rule `mag_annotate__eggnog__run` runs one call with `--itype metagenome --genepred prodigal`. It does the search and the annotation, and the result is in `eggnog.emapper.annotations`. Before version 0.4.74, this call had `--no_annot`, so it stopped after the search, and the genomes got no annotation.
 
 ### eggNOG version 7
 
@@ -284,7 +284,7 @@ Use it for comparing the gene content of several genomes, to find a core and an 
 
 ## In this pipeline
 
-The rule `mag_annotate__proteinortho` compares the proteins from Bakta's run on each assembly:
+The rule `mag_annotate__proteinortho__run` compares the proteins from Bakta's run on each assembly:
 
 ```bash
 proteinortho $with_proteins -cpus={threads} -project=proteinortho

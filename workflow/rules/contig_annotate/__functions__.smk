@@ -1,10 +1,10 @@
 def eggnog_chunks(wildcards):
     """The numbers of the protein chunks of one assembly, in the order of the proteins
 
-    They are only known once the checkpoint contig_annotate__cut_prodigal has cut the proteins. The numbers have
+    They are only known once the checkpoint contig_annotate__prodigal__cut has cut the proteins. The numbers have
     seven digits, so sorting them as text is the order of the proteins.
     """
-    folder = checkpoints.contig_annotate__cut_prodigal.get(**wildcards).output[0]
+    folder = checkpoints.contig_annotate__prodigal__cut.get(**wildcards).output[0]
     return sorted(glob_wildcards(os.path.join(folder, "prodigal.chunk.{i}")).i)
 
 

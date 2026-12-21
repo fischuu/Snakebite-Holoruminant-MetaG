@@ -79,7 +79,7 @@ rule quantify__coverm__genome:
         expand(COVERM / "genome.{method}.tsv", method=coverm_methods("genome")),
 
 
-rule quantify__coverm__contig_one:
+rule quantify__coverm__contig__run:
     """CoverM values of the catalogue's contigs in one library: one table with a column per method"""
     input:
         alignment=MAG_CRAM,
@@ -90,14 +90,14 @@ rule quantify__coverm__contig_one:
         COVERM / "contig" / f"{LIBRARY}.tsv",
     container:
         docker["quantify"]
-    threads: esc("cpus", "quantify__coverm__contig_one")
+    threads: esc("cpus", "quantify__coverm__contig__run")
     resources:
-        runtime=esc("runtime", "quantify__coverm__contig_one"),
-        mem_mb=esc("mem_mb", "quantify__coverm__contig_one"),
-        cpus_per_task=esc("cpus", "quantify__coverm__contig_one"),
-        slurm_partition=esc("partition", "quantify__coverm__contig_one"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'quantify__coverm__contig_one')['nvme']}",
-        attempt=esc("attempt", "quantify__coverm__contig_one"),
+        runtime=esc("runtime", "quantify__coverm__contig__run"),
+        mem_mb=esc("mem_mb", "quantify__coverm__contig__run"),
+        cpus_per_task=esc("cpus", "quantify__coverm__contig__run"),
+        slurm_partition=esc("partition", "quantify__coverm__contig__run"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'quantify__coverm__contig__run')['nvme']}",
+        attempt=esc("attempt", "quantify__coverm__contig__run"),
     log:
         COVERM / "contig" / f"{LIBRARY}.log",
     benchmark:

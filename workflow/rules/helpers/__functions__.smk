@@ -66,6 +66,26 @@ def escalation_lines_without_effect(escalation, working, collecting):
     return problems
 
 
+def missing_resource_sets(escalation, resource_sets):
+    """Why the run can't start because escalation.yaml names a resource set that config.yaml doesn't have, or None
+
+    escalation: {rule: [resource sets]}. resource_sets: the resource_sets of config.yaml. Without this check, the first
+    job of such a rule would stop with a KeyError, after the run has started.
+    """
+    missing = {}
+    for rule_name, names in escalation.items():
+        for name in names:
+            if name not in resource_sets:
+                missing.setdefault(name, []).append(rule_name)
+    if not missing:
+        return None
+    return (
+        "The file of the escalation names resource sets that resource_sets in config.yaml doesn't have: "
+        + "; ".join(f"{name} (for {', '.join(sorted(rules))})" for name, rules in sorted(missing.items()))
+        + ". Add them to config.yaml from the config.yaml of the pipeline, or name other sets in those lines."
+    )
+
+
 def refused_snakemake(version):
     """Why this version of Snakemake can't run the pipeline, or None if it can"""
     numbers = tuple(int(x) for x in re.findall(r"\d+", version)[:3])

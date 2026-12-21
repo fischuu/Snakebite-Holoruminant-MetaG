@@ -1,4 +1,4 @@
-rule contig_annotate__eggnog_find_homology:
+rule contig_annotate__eggnog__find_homology:
     """Search one chunk of proteins in the eggNOG database (eggNOG-mapper with DIAMOND, without annotation)"""
     input:
         folder=CONTIG_PRODIGAL / "{assembly_id}/Chunks/",
@@ -15,14 +15,14 @@ rule contig_annotate__eggnog_find_homology:
         local_storage=LOCAL_STORAGE,
         out="prodigal.chunk.{i}",
         fa=features["databases"]["eggnog"],
-    threads: esc("cpus", "contig_annotate__eggnog_find_homology")
+    threads: esc("cpus", "contig_annotate__eggnog__find_homology")
     resources:
-        runtime=esc("runtime", "contig_annotate__eggnog_find_homology"),
-        mem_mb=esc("mem_mb", "contig_annotate__eggnog_find_homology"),
-        cpus_per_task=esc("cpus", "contig_annotate__eggnog_find_homology"),
-        slurm_partition=esc("partition", "contig_annotate__eggnog_find_homology"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__eggnog_find_homology')['nvme']}",
-        attempt=esc("attempt", "contig_annotate__eggnog_find_homology"),
+        runtime=esc("runtime", "contig_annotate__eggnog__find_homology"),
+        mem_mb=esc("mem_mb", "contig_annotate__eggnog__find_homology"),
+        cpus_per_task=esc("cpus", "contig_annotate__eggnog__find_homology"),
+        slurm_partition=esc("partition", "contig_annotate__eggnog__find_homology"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__eggnog__find_homology')['nvme']}",
+        attempt=esc("attempt", "contig_annotate__eggnog__find_homology"),
     container:
         docker["mag_annotate"]
     shell:
@@ -51,7 +51,7 @@ rule contig_annotate__eggnog_find_homology:
         """
 
 
-rule contig_annotate__eggnog_orthology_chunk:
+rule contig_annotate__eggnog__orthology_chunk:
     """Annotate eggNOG-mapper's hits of one chunk, with the database in /dev/shm for speed
 
     The chunk jobs on a node share one copy of the database, guarded by flock and a count of the jobs using it, and
@@ -68,14 +68,14 @@ rule contig_annotate__eggnog_orthology_chunk:
         / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.annotations.log",
     benchmark:
         CONTIG_EGGNOG / "{assembly_id}/Chunks/benchmark_orthology.{i}.tsv"
-    threads: esc("cpus", "contig_annotate__eggnog_orthology_chunk")
+    threads: esc("cpus", "contig_annotate__eggnog__orthology_chunk")
     resources:
-        runtime=esc("runtime", "contig_annotate__eggnog_orthology_chunk"),
-        mem_mb=esc("mem_mb", "contig_annotate__eggnog_orthology_chunk"),
-        cpus_per_task=esc("cpus", "contig_annotate__eggnog_orthology_chunk"),
-        slurm_partition=esc("partition", "contig_annotate__eggnog_orthology_chunk"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__eggnog_orthology_chunk')['nvme']}",
-        attempt=esc("attempt", "contig_annotate__eggnog_orthology_chunk"),
+        runtime=esc("runtime", "contig_annotate__eggnog__orthology_chunk"),
+        mem_mb=esc("mem_mb", "contig_annotate__eggnog__orthology_chunk"),
+        cpus_per_task=esc("cpus", "contig_annotate__eggnog__orthology_chunk"),
+        slurm_partition=esc("partition", "contig_annotate__eggnog__orthology_chunk"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__eggnog__orthology_chunk')['nvme']}",
+        attempt=esc("attempt", "contig_annotate__eggnog__orthology_chunk"),
     container:
         docker["mag_annotate"]
     params:
@@ -161,7 +161,7 @@ rule contig_annotate__eggnog_orthology_chunk:
         """
 
 
-rule contig_annotate__eggnog_merge_annotations:
+rule contig_annotate__eggnog__merge_annotations:
     """Join eggNOG-mapper's annotations of all chunks of one assembly, in the order of the proteins
 
     Every chunk can start with the line that names the columns (#query ...). Only the first of them is kept.
@@ -176,14 +176,14 @@ rule contig_annotate__eggnog_merge_annotations:
         CONTIG_EGGNOG / "{assembly_id}/benchmark_merge_annotations.tsv"
     container:
         docker["mag_annotate"]
-    threads: esc("cpus", "contig_annotate__eggnog_merge_annotations")
+    threads: esc("cpus", "contig_annotate__eggnog__merge_annotations")
     resources:
-        runtime=esc("runtime", "contig_annotate__eggnog_merge_annotations"),
-        mem_mb=esc("mem_mb", "contig_annotate__eggnog_merge_annotations"),
-        cpus_per_task=esc("cpus", "contig_annotate__eggnog_merge_annotations"),
-        slurm_partition=esc("partition", "contig_annotate__eggnog_merge_annotations"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__eggnog_merge_annotations')['nvme']}",
-        attempt=esc("attempt", "contig_annotate__eggnog_merge_annotations"),
+        runtime=esc("runtime", "contig_annotate__eggnog__merge_annotations"),
+        mem_mb=esc("mem_mb", "contig_annotate__eggnog__merge_annotations"),
+        cpus_per_task=esc("cpus", "contig_annotate__eggnog__merge_annotations"),
+        slurm_partition=esc("partition", "contig_annotate__eggnog__merge_annotations"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'contig_annotate__eggnog__merge_annotations')['nvme']}",
+        attempt=esc("attempt", "contig_annotate__eggnog__merge_annotations"),
     shell:
         """
         exec 2> {log}

@@ -22,7 +22,7 @@ results/preprocess/bowtie2/nonbovine/S.L_{1,2}.fq.gz
         │  preprocess__bowtie2__map                  (next host)
         ▼
        ...
-        │  preprocess__store_final_fastq
+        │  preprocess__bowtie2__store_final
         ▼
 results/preprocess/bowtie2/decontaminated_reads/S.L_{1,2}.fq.gz  (the clean reads)
 ```
@@ -149,7 +149,7 @@ Until version 0.4.69, this rule wrote through `>(pigz ...)`, and this could cut 
 
 These FASTQ files are temporary as well, as long as they aren't the last of the chain.
 
-### `preprocess__store_final_fastq`
+### `preprocess__bowtie2__store_final`
 
 This rule copies the reads at the end of the chain to the place of the clean reads. `reads_after_last_host` finds them. With no hosts, these are fastp's reads.
 

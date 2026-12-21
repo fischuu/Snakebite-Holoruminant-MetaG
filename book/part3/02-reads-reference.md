@@ -28,7 +28,7 @@ results/reads/{sample}.{library}_2.fq.gz
 The inputs come from the functions `get_forward` and `get_reverse`. They take the wildcards and look up the row of the sample table, as @sec-python explains. Both functions use `_reads_sample_row`, which raises a clear error if it doesn't
 find exactly one row.
 
-The command is only this:
+The command is only this, and since version 0.8 it runs where Snakemake runs (`localrules:`), not as a job of the cluster, because making two links takes no time and a job would wait in the queue for it:
 
 ```bash
 ln --symbolic "$(readlink --canonicalize {input.forward_})" {output.forward_}

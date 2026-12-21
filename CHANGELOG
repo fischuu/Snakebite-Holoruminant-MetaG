@@ -1,6 +1,50 @@
 # CHANGELOG
 ##############
 
+Version 0.8.*:
+-----------
+0: Rules with names in the shared form, small jobs that don't wait in the queue, and test_error only on request.
+    No command changed, so nothing runs again because of this version.
+
+    New names of rules. Each name is now <module>__<tool>__<step>, as in the other Snakebite pipelines:
+      Old name                                          New name
+      read_annotate__sylph_profile                      read_annotate__sylph__profile
+      preprocess__store_final_fastq                     preprocess__bowtie2__store_final
+      quantify__coverm__contig_one                      quantify__coverm__contig__run
+      contig_annotate__cut_prodigal                     contig_annotate__prodigal__cut
+      contig_annotate__eggnog_find_homology             contig_annotate__eggnog__find_homology
+      contig_annotate__eggnog_orthology_chunk           contig_annotate__eggnog__orthology_chunk
+      contig_annotate__eggnog_merge_annotations         contig_annotate__eggnog__merge_annotations
+      mag_annotate__fix_dram_annotations_scaffold       mag_annotate__dram__fix_scaffolds
+      mag_annotate__fix_dram_mag_annotations_scaffold   mag_annotate__dram_mag__fix_scaffolds
+      mag_annotate__bakta                               mag_annotate__bakta__run
+      mag_annotate__eggnog                              mag_annotate__eggnog__run
+      mag_annotate__phylophlan                          mag_annotate__phylophlan__run
+      mag_annotate__proteinortho                        mag_annotate__proteinortho__run
+      mag_annotate__quast                               mag_annotate__quast__run
+    The last five names stay as targets: mag_annotate__quast still makes the QUAST results, as before, but it is
+    now a rule without a command, as the targets of the other tools are.
+    Your project keeps its own config/escalation.yaml, with the old names. The start of a run warns about them,
+    and the renamed rules get small, medium, large until you write the new names into those lines. The lines of
+    the five targets do nothing anymore: give their lines the names with __run.
+
+    reads__link__run runs where Snakemake runs, not as a job of the cluster (localrules). It only makes two links,
+    and as a job it waited in the queue as long as a big one.
+
+    A new resource set, tiny: 60 minutes, 2000 MB, one CPU. helpers__samtools__faidx_fa, faidx_fagz, idxstats_cram
+    and index_cram start with it, and get small if it isn't enough. A project from before has no set tiny in its
+    config.yaml. If you take the new lines into your escalation.yaml, copy the set from the pipeline's config.yaml
+    too: the start now stops with a clear message when escalation.yaml names a set that config.yaml doesn't have,
+    instead of a KeyError in the first job of that rule.
+
+    test_error, the rule that fails on purpose to try out retries, only exists with test_error: "True" in
+    config.yaml (new setting, off without the line). It had shown up in the list of rules of every project, and
+    in Snakekeeper. Its line in escalation.yaml is gone, so it gets small, medium, large and is tried again.
+
+    Tried: dry runs of all targets with Snakemake 9.11.8, with and without test_error, and without the set tiny;
+    the tests of the functions; the checks of the book. Not tried: on SLURM, as the test cluster in Docker had no
+    disk space; tests/escalation/inside_cluster.sh has a new case for the local link rule.
+
 Version 0.7.*:
 -----------
 1: The profiles Roihu and Migale set max-checksum-file-size: 0. Snakemake 9 records a job that failed as if it had

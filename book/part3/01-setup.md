@@ -156,6 +156,11 @@ If a rule uses these settings, its chapter in this part says so.
 With `result_checksums: "True"`, each job computes the md5 of its results, and the lists are next to the tool folders, such as
 `results/mag_annotate/gtdbtk.md5`. @sec-result-checksums explains how to check a copy with them. A `config.yaml` without this line has them on.
 
+### A rule that fails on purpose
+
+`test_error: "False"` is for developers. With `"True"`, the pipeline has the rule `test_error`, which fails on purpose, to try out on a cluster what
+happens after an error. @sec-test-error describes it. Leave it off for an analysis.
+
 ### The assembler
 
 ```
@@ -175,6 +180,7 @@ Note that 4CAC, in the module `eukaryote`, needs the assembly graph of metaSPAde
 
 | Set | Minutes | MB | CPUs | Partition |
 |-----|------|--------|------|-----------|
+| `tiny` | 60 | 2000 | 1 | `small` |
 | `small` | 300 | 16000 | 1 | `small` |
 | `medium`, `medium_nvme` | 4000 | 160000 | 10 | `small` |
 | `large`, `large_nvme` | 4000 | 320000 | 20 | `small` |
@@ -182,6 +188,8 @@ Note that 4CAC, in the module `eukaryote`, needs the assembly graph of metaSPAde
 | `longrun` | 14400 | 320000 | 20 | `longrun` |
 | `highmem_longrun` | 14400 | 1400000 | 20 | `longrun` |
 | `full_node` | 2160 | 740000 | 384 | `medium` |
+
+`tiny` is for steps that take seconds, such as the index of a FASTA file, and that would otherwise wait in the queue as long as a big job. Since version 0.8 the four small index steps of SAMtools start with it, and get `small` if it isn't enough.
 
 `tests/resources/check_resource_sets.py` checks these against Roihu's published limits. A request for more memory or disk than a node has doesn't wait in a queue, it stops at once with `Requested node configuration is not available`. A time limit beyond a partition's can be worse, as depending on the cluster's settings, the job may simply wait forever. `highmem` runs in `small`, whose largest nodes take 1500 GiB, because the memory in `hugemem` is tied to the number of cores, and `full_node` is a real whole node, which costs as much as one.
 
@@ -211,7 +219,7 @@ Since version 0.7, every rule has at least two sets, so a job that runs out of m
 | `large` | `longrun`, then `highmem_longrun` |
 | `large_nvme` | `highmem` |
 
-The only exception is Kraken2, which has a whole node already. More memory doesn't help against a time limit: `medium` and `large` have the same one, and only `longrun` and `highmem_longrun` have more. These chains are a start. The report of each module compares what the jobs used with what they got, and suggests lines for this file.
+The only exception is Kraken2, which has a whole node already. Four small index steps of SAMtools start with `tiny`, then `small`. More memory doesn't help against a time limit: `medium` and `large` have the same one, and only `longrun` and `highmem_longrun` have more. These chains are a start. The report of each module compares what the jobs used with what they got, and suggests lines for this file.
 
 A project keeps its own copy of this file, also after an update of the pipeline. So a project that was set up before 0.7 still has the single sets, and you add the second set to a line yourself:
 
@@ -219,7 +227,7 @@ A project keeps its own copy of this file, also after an update of the pipeline.
 assemble__concoct__run: large, highmem
 ```
 
-The start of a run warns about a line that names no rule, for example after a typo. Such a line does nothing, and the rule that was meant gets `small, medium, large`.
+The start of a run warns about a line that names no rule, for example after a typo. Such a line does nothing, and the rule that was meant gets `small, medium, large`. Version 0.8 renamed some rules, so a project from before gets this warning for their old names. The CHANGELOG has a table of the old and the new names: change the names in your copy, and the lines work again.
 
 There are two things to look out for. A failure that has nothing to do with resources, such as a wrong path, fails on every set, and you wait for every
 attempt. And while you are testing, a single small set saves a lot of waiting.
@@ -258,7 +266,7 @@ One path per tool. Four keys take a list, and their tool then runs once per entr
 | `diamond_contig_protein` | Protein databases for the contigs, by default `hyddb` |
 | `hmmer` | Profile files for the contigs, by default the three hydrogenase classes `fe`, `fefe` and `nife` |
 
-`phylophlan` is also a list, but with fixed names. `mag_annotate__phylophlan` uses only `sgb`, the path of the SGB database, by default
+`phylophlan` is also a list, but with fixed names. `mag_annotate__phylophlan__run` uses only `sgb`, the path of the SGB database, by default
 `resources/databases/phylophlan/SGB.Jun23`. No rule uses `amphora2` and `phylophlan`.
 
 ## `config/params.yaml`

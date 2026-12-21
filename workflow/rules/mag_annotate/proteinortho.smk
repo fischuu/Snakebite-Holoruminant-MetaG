@@ -1,4 +1,4 @@
-rule mag_annotate__proteinortho:
+rule mag_annotate__proteinortho__run:
     """Run Proteinortho over the proteins that Bakta found in each assembly
 
     Assemblies without proteins, such as those without bins, are left out. With fewer than two others there is nothing to
@@ -14,14 +14,14 @@ rule mag_annotate__proteinortho:
         PROTEINORTHO / "benchmark.tsv"
     container:
         docker["mag_annotate"]
-    threads: esc("cpus", "mag_annotate__proteinortho")
+    threads: esc("cpus", "mag_annotate__proteinortho__run")
     resources:
-        runtime=esc("runtime", "mag_annotate__proteinortho"),
-        mem_mb=esc("mem_mb", "mag_annotate__proteinortho"),
-        cpus_per_task=esc("cpus", "mag_annotate__proteinortho"),
-        slurm_partition=esc("partition", "mag_annotate__proteinortho"),
-        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__proteinortho')['nvme']}",
-        attempt=esc("attempt", "mag_annotate__proteinortho"),
+        runtime=esc("runtime", "mag_annotate__proteinortho__run"),
+        mem_mb=esc("mem_mb", "mag_annotate__proteinortho__run"),
+        cpus_per_task=esc("cpus", "mag_annotate__proteinortho__run"),
+        slurm_partition=esc("partition", "mag_annotate__proteinortho__run"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'mag_annotate__proteinortho__run')['nvme']}",
+        attempt=esc("attempt", "mag_annotate__proteinortho__run"),
     params:
         outdir=PROTEINORTHO,
     shell:
@@ -60,3 +60,9 @@ rule mag_annotate__proteinortho:
         )
         mv "$work"/proteinortho.* {params.outdir}/
         """
+
+
+rule mag_annotate__proteinortho:
+    """Run Proteinortho over the proteins of all assemblies"""
+    input:
+        rules.mag_annotate__proteinortho__run.output,
