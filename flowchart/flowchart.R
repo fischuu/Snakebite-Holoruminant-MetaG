@@ -38,6 +38,7 @@ graph <- grViz("
     ass_bowtie2 [label = 'Bowtie2, v2.5.1']
     ass_concoct [label = 'Concoct, v1.1.0']
     ass_drep [label = 'DRep, v3.4.3']
+    ass_checkm2 [label = 'CheckM2, v1.0.2 \n all bins, if quality: checkm2', style=dashed]
     ass_magscot [label = 'MAGScot, v???']
     ass_maxbin2 [label = 'MaxBin2, v2.2.7']
     ass_megahit [label = 'MEGAHIT, v1.2.9']
@@ -119,6 +120,8 @@ graph <- grViz("
     ass_metabat2 -> ass_magscot
     ass_maxbin2 -> ass_magscot
     ass_magscot -> ass_drep
+    ass_magscot -> ass_checkm2 [style=dashed]
+    ass_checkm2 -> ass_drep [style=dashed]
     ass_assembly -> ass_magscot
     ass_assembly -> ass_maxbin2
     ass_bowtie2 -> ass_maxbin2
@@ -227,6 +230,7 @@ graph <- grViz("
       ass_bowtie2
       ass_concoct
       ass_drep
+      ass_checkm2
       ass_magscot
       ass_maxbin2
       ass_assembly
