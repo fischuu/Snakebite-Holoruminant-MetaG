@@ -3,6 +3,37 @@
 
 Version 0.9.*:
 -----------
+2: New: one command gets the databases, and the first checksum lists are there.
+    python3 resources/checksums/get_resources.py, run where resources/ is to be, reads every download of
+    downloads.tsv once, as a stream. tar unpacks that stream, the md5 of the download and of every file in it is
+    computed on the way, and afterwards every unpacked file is read from the disk and compared. So nothing is
+    downloaded twice, no archive is saved (--archives saves them too), and a download only counts when the files on
+    the disk are those of the archive. If the download has a checksum list, the two have to agree, or it fails: the
+    address serves another file then. If it has none, its list is written. What has passed is noted in
+    resources/downloads_checked.tsv, and a second start leaves it out, so after an interruption just start again. A
+    download that is there but isn't noted comes again: to replace resources that aren't trusted any more, unpack
+    into a new folder with --resources. docs/02-Installation.md has the job for a cluster.
+    resources/checksums/ has the lists of 10 of the 21 downloads: MAGScoT, camper, checkm2, diamond, hyddb, krona,
+    ncyc, reference, singlem and the search table of eggNOG 7, built from a3s.fi on 2026-12-22. The 11 large ones
+    (bakta, dram, eggnog, the proteins of eggNOG 7, gtdbtk, humann, kraken2, metaphlan4, phyloflash, phylophlan,
+    sylph: 2.2 TB together) get theirs from the first run of get_resources.py on a cluster. Until then
+    check_resources.py says for each of them that it has no list, and checks the rest.
+    Tried with the real downloads, on a laptop with bsdtar: get_resources.py unpacked eight of the ten into empty
+    folders (all but diamond and reference), and every file on the disk was the one of the download. For checkm2,
+    singlem and the table of eggNOG 7 it had no lists and wrote them: they are the same as those that
+    build_checksums.py had made before. A second start downloaded nothing. With check_resources.py: in an unpacked
+    copy of the five smallest, one file was changed inside, one emptied and one removed; the quick check found the
+    last two, the full check all three, and the commands it prints brought them back, in a Linux container with a
+    stand-in for wget. Every path of the ten downloads that config/features.yaml names is in their lists.
+    Tried with planted downloads from a local server, with GNU tar and Python 3.6 and 3.12
+    (tests/checksums/run_test.sh): the folder is the one that tar makes by hand, with its links; a dropped
+    connection goes on; files that were cut off or removed later bring their download again; a changed download and
+    a folder that can't be written to fail with the reason. Not tried: the 11 large downloads, and a cluster.
+    Fixed: build_checksums.py and check_resources.py left out a name that no download has without a word, as long
+    as another name matched, so a download looked built or checked when it wasn't. All three scripts now stop and
+    print the names there are. The two files of eggNOG 7 keep their ending in the name, such as
+    eggnog7_20251223_proteins.dmnd. The test had asked for such a name without it, and passed for the wrong reason.
+    Nothing in workflow/ or config/ changed, so nothing runs again.
 0: Host removal in one stream, Kraken2 in batches, and two settings for the analysis: CheckM2 for dRep, --meta for
     Bakta. With the defaults, the numbers stay those of 0.8.
 

@@ -88,6 +88,38 @@ Be prepared that this step will take some time (3 days, depending on your connec
 and disc space (3TB). In case you have quick, local nvme discs, it is advisable to
 use them for unpacking the files, as this will significantly increase the speed.
 
+### With one command
+
+`get_resources.py` reads every download once, as a stream: `tar` unpacks it into `resources/`, the md5 of the download
+and of every file in it is computed on the way, and afterwards every unpacked file is read from the disk and compared
+with these checksums. So nothing is downloaded twice, the archives aren't saved, and a download only counts when the
+files on the disk are those of the archive. Run it where `resources/` is to be:
+
+```
+cd $PROJECTFOLDER
+mkdir -p reads
+sbatch --account=<your project> --partition=small --time=72:00:00 --cpus-per-task=12 --mem=16G \
+    --output=get_resources_%j.log --wrap "python3 $PIPELINEFOLDER/resources/checksums/get_resources.py --jobs 4"
+```
+
+If the compute nodes can't reach a3s.fi, run it on the login node, in `screen` or `tmux`, with `--jobs 1`.
+
+- What has passed is noted in `resources/downloads_checked.tsv`. A second start leaves these downloads out, so after
+  an interruption or the end of the job's time, just start it again. A download that failed is named at the end.
+- Names select downloads, such as `kraken2 gtdbtk`, and `--resources <folder>` unpacks elsewhere.
+- A download that is there, but not noted as checked, is downloaded again and replaces the files of the same name.
+  Other files stay. To replace resources that you don't trust any more, unpack into a new, empty folder and switch
+  to it when all downloads have passed.
+- `--archives <folder>` also saves the downloads themselves, which needs 2.2 TB more.
+- The checksums come from the lists in `resources/checksums/`, see "Checking the databases" below. If the download
+  isn't the one its list was made from, it fails and says so. A download without a list gets its list written.
+
+The example reads aren't part of this, see the last lines of the commands below.
+
+### By hand
+
+The same downloads one by one:
+
 ```
 # Change to the project folder and prepare folders
   cd $PROJECTFOLDER
@@ -180,7 +212,8 @@ that extract only the broken files again from the official archive, without savi
 downloads, give their names, such as `kraken2 gtdbtk`. Files that aren't part of any download, such as ones a tool
 added, are listed as extra, but aren't an error.
 
-The checksum lists in `resources/checksums/` come from `build_checksums.py`. It reads every download of
+The checksum lists in `resources/checksums/` come from `get_resources.py`, which writes the list of a download that has
+none while it unpacks it, or from `build_checksums.py`, which only makes the lists. It reads every download of
 `resources/checksums/downloads.tsv` from the same address as above, as a stream, so nothing is saved. They only need
 to be built again when a download changes; then also change `downloads.tsv` and the commands above:
 

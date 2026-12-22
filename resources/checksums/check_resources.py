@@ -28,7 +28,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from checksums_common import DOWNLOADS, HERE, human, normal_path, read_downloads, read_list  # noqa: E402
+from checksums_common import DOWNLOADS, HERE, human, normal_path, read_downloads, read_list, select  # noqa: E402
 
 CHUNK = 8 << 20
 REPORT_EVERY = 120
@@ -190,9 +190,9 @@ def main():
         print("No folder %s here. Run this in the project folder, or give --resources." % args.resources)
         sys.exit(2)
     downloads = read_downloads(args.downloads)
-    selected = [d for d in downloads if d.matches(args.names)]
+    selected = select(downloads, args.names)
     if not selected:
-        print("No download matches %s" % " ".join(args.names))
+        print("No downloads in %s" % args.downloads)
         sys.exit(2)
     unlisted = [d.name for d in selected if not os.path.exists(d.list_path(args.lists))]
     downloads = [d for d in downloads if os.path.exists(d.list_path(args.lists))]

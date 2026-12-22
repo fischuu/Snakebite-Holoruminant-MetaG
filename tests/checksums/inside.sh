@@ -51,6 +51,9 @@ expect "build the lists" 0 python3 $pipeline/build_checksums.py $options --jobs 
 contains "the dropped connection was continued" "connection problem at"
 expect "skip lists that exist" 0 python3 $pipeline/build_checksums.py $options
 contains "existing lists are skipped" "list exists, skipped"
+expect "a name that no download has stops the build, also next to one that exists" 2 python3 $pipeline/build_checksums.py $options otherdb proteins
+contains "and it is named, with the names there are" "No download is called proteins. The names are:"
+contains "one of them: the plain file, with its ending" "  2099_proteins.dmnd"
 
 # The lists must agree with md5sum, of the download and of every file
 python3 - <<'PY' > out.txt 2>&1 && echo "ok    the lists agree with md5sum and tar" || { echo "FAIL  lists"; cat out.txt; exit 1; }
@@ -109,10 +112,14 @@ grep -q "file_020.txt" resources_check/problems.tsv && echo "ok    problems.tsv 
 mv ../lists/2099_proteins.dmnd.tsv.gz ../lists/away.gz
 expect "a download without a list is skipped" 1 $check
 contains "and named" "No checksum list yet, so not checked (build_checksums.py makes them): 2099_proteins.dmnd"
-expect "only that one selected: exit code 2" 2 $check proteins.dmnd
+expect "only that one selected: exit code 2" 2 $check 2099_proteins.dmnd
+if grep -q "Checking" out.txt; then echo "FAIL  it checked without a list"; failures=$((failures + 1)); else echo "ok    and nothing is checked"; fi
+contains "for that reason, not for its name" "No checksum list yet, so not checked (build_checksums.py makes them): 2099_proteins.dmnd"
 mv ../lists/away.gz ../lists/2099_proteins.dmnd.tsv.gz
 expect "only one download" 1 $check otherdb
 contains "selection by name without date" "Checking 1 downloads"
+expect "a name that no download has stops the check too" 2 $check otherdb nosuchdb
+contains "and it is named" "No download is called nosuchdb. The names are:"
 
 # Repair with the printed commands; wget is a stand-in that reads from the test server
 $check --full > out.txt 2>&1 || true
@@ -124,6 +131,77 @@ PATH="/pipeline/tests/checksums:$PATH" bash -e repair.sh > repair.log 2>&1 || { 
 expect "full check after the repair" 0 $check --full
 contains "all OK after the repair" "3 OK, 0 broken, 0 not installed"
 contains "the extra file is still listed" "1 extra files"
+
+# get_resources.py: one stream is unpacked by tar, listed and compared with the files on the disk
+cd ..
+same() {  # same <description> <command that is true if two things are the same>
+    local description=$1
+    shift
+    if "$@" > out.txt 2>&1; then echo "ok    $description"; else echo "FAIL  $description"; sed 's/^/      /' out.txt; failures=$((failures + 1)); fi
+}
+rows() { gzip -dc "$1" | grep -v '^#'; }
+mkdir -p byhand/databases/plain
+(cd byhand/databases && tar -xf ../../served/2099.01.01.testdb_drop.tar.gz)
+(cd byhand && tar -xf ../served/2099.01.01.otherdb.tar.gz)
+cp served/2099_proteins.dmnd byhand/databases/plain/
+get="python3 $pipeline/get_resources.py --downloads downloads.tsv --lists lists"
+
+expect "get: download, unpack and check all three" 0 $get --resources fresh/resources --archives fresh/archives
+contains "get: all three are unpacked and checked" "3 downloads unpacked and checked, 0 left out as checked before, 0 failed"
+contains "get: the downloads are those of the lists" "agrees with its checksum list"
+same "get: the folder is the one that tar makes by hand" diff -r -x downloads_checked.tsv byhand fresh/resources
+same "get: the hard link is one" test "$(stat -c %i fresh/resources/databases/testdb/hardlink)" = "$(stat -c %i fresh/resources/databases/testdb/sub/file_002.txt)"
+same "get: the symbolic link is one" test "$(readlink fresh/resources/databases/testdb/link_to_file)" = sub/file_001.txt
+for file in 2099.01.01.testdb_drop.tar.gz 2099.01.01.otherdb.tar.gz 2099_proteins.dmnd; do
+    same "get: --archives saved $file as it is served" cmp served/$file fresh/archives/$file
+done
+same "get: no unfinished file is left" test -z "$(find fresh -name '*.part' -o -name '*.tmp')"
+same "get: what passed is noted" test "$(grep -c 2099 fresh/resources/downloads_checked.tsv)" = 3
+expect "get: the check agrees" 0 python3 $pipeline/check_resources.py --downloads downloads.tsv --lists lists --resources fresh/resources --report fresh/report --full
+
+expect "get: a second start downloads nothing" 0 $get --resources fresh/resources
+contains "get: all three are left out" "0 downloads unpacked and checked, 3 left out as checked before, 0 failed"
+printf 'cut' > fresh/resources/databases/testdb/sub/file_100.txt
+rm fresh/resources/otherdb/part_05.dat
+expect "get: files that were cut off or went missing since" 0 $get --resources fresh/resources
+contains "get: only their two downloads come again" "2 downloads unpacked and checked, 1 left out as checked before, 0 failed"
+same "get: and the folder is right again" diff -r -x downloads_checked.tsv byhand fresh/resources
+sed -i '/otherdb/d' fresh/resources/downloads_checked.tsv
+expect "get: a download that isn't noted as checked" 0 $get --resources fresh/resources
+contains "get: comes again, though its files are there" "1 downloads unpacked and checked, 2 left out as checked before, 0 failed"
+expect "get: --force with a name" 0 $get --resources fresh/resources --force 2099_proteins.dmnd
+contains "get: gets that one again" "1 downloads unpacked and checked, 0 left out as checked before, 0 failed"
+
+# A download without a list, whose connection drops: the list is written, and is the one that build_checksums.py makes
+cp served/2099.01.01.testdb_drop.tar.gz served/2099.02.02.again_drop.tar.gz
+printf '# url\tfolder\nhttp://127.0.0.1:8765/2099.02.02.again_drop.tar.gz\tdatabases\n' > downloads2.tsv
+mkdir -p lists2
+expect "get: a download without a list" 0 python3 $pipeline/get_resources.py --downloads downloads2.tsv --lists lists2 --resources fresh2/resources
+contains "get: its list is written" "checksum list written"
+contains "get: the dropped connection was continued" "connection problem at"
+same "get: the list has the rows of the one from build_checksums.py" diff <(rows lists/2099.01.01.testdb_drop.tsv.gz) <(rows lists2/2099.02.02.again_drop.tsv.gz)
+same "get: and the md5 of the download" test "$(gzip -dc lists2/2099.02.02.again_drop.tsv.gz | grep download_md5 | cut -f2)" = "$(md5sum < served/2099.02.02.again_drop.tar.gz | cut -d' ' -f1)"
+same "get: the folder after the dropped connection is right" diff -r byhand/databases/testdb fresh2/resources/databases/testdb
+
+# The address serves another file than the one of the list
+cp served/2099_proteins.dmnd proteins.kept
+echo "one more line" >> served/2099_proteins.dmnd
+expect "get: a download that isn't the one of its list fails" 1 $get --resources fresh/resources --force 2099_proteins.dmnd
+contains "get: and says why" "the download isn't the one its checksum list was made from"
+same "get: the list of what came is next to the old one" test -s lists/2099_proteins.dmnd.tsv.gz.new
+same "get: the old list stays" test "$(rows lists/2099_proteins.dmnd.tsv.gz | tail -1 | cut -f2)" = 20000
+same "get: it is no longer noted as checked" test "$(grep -c proteins fresh/resources/downloads_checked.tsv)" = 0
+cp proteins.kept served/2099_proteins.dmnd
+rm lists/2099_proteins.dmnd.tsv.gz.new
+
+# tar can't write
+mkdir -p locked/resources/databases
+chmod 555 locked/resources/databases
+expect "get: a folder that can't be written to fails" 1 $get --resources locked/resources testdb_drop
+contains "get: with what tar said" "FAILED: tar"
+contains "get: which is" "Permission denied"
+same "get: and nothing is noted as checked" test "$(grep -c 2099 locked/resources/downloads_checked.tsv)" = 0
+chmod 755 locked/resources/databases
 
 echo
 if [ "$failures" -eq 0 ]; then echo "All checks passed"; else echo "$failures checks FAILED"; exit 1; fi

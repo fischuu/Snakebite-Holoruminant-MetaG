@@ -33,6 +33,19 @@ with `cp -r $PIPELINEFOLDER/config $PROJECTFOLDER`. This copies the hidden `.doc
 The databases and reference genomes are prepared on a public server, and `docs/02-Installation.md` lists the commands. Plan for about 3 TB and up to
 three days. Unpacking is much quicker on a fast local disk, if you have one.
 
+One command gets them all:
+
+```bash
+cd $PROJECTFOLDER
+python3 $PIPELINEFOLDER/resources/checksums/get_resources.py --jobs 4      # as a job, or on the login node with --jobs 1
+```
+
+It reads each download once, as a stream. `tar` unpacks that stream into `resources/`, and the md5 of the download and of every file in it is computed
+on the way. Then every unpacked file is read from the disk and compared, so a download only counts when the files on the disk are those of the
+archive. What has passed is noted in `resources/downloads_checked.tsv`, and a second start leaves it out: after an interruption, start it again. A
+download that is there but isn't noted is downloaded again. To replace resources that you no longer trust, unpack into a new folder with
+`--resources`, and switch to it when everything has passed.
+
 They are the same for every project, so download them once and link them:
 
 ```bash
@@ -61,7 +74,7 @@ Why not pack the folders again and compare the checksum of the archive? Because 
 the time, owner and permissions of each file and the order of the files, which a move changes, and gzip stores a time and depends on the
 program. A list per file also says which file is broken, so that only it has to be extracted again.
 
-`build_checksums.py` makes the lists. It reads each download of `resources/checksums/downloads.tsv` from the address that users download it
+`build_checksums.py` makes the lists, and `get_resources.py` writes the list of a download that has none while it unpacks it. `build_checksums.py` reads each download of `resources/checksums/downloads.tsv` from the address that users download it
 from, as a stream, because kraken2's archive alone has 1 TB, and computes the md5 of the download and of every file in it. The number of files
 hardly matters: for an archive of 300,000 small files, building the list took 13 seconds, the quick check 14 and the full check 55, in a
 container on a laptop. With the
