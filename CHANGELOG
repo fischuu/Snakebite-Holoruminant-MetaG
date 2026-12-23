@@ -3,6 +3,20 @@
 
 Version 0.9.*:
 -----------
+2: A second demo, kombucha, and the first one is now called rumen. demo/kombucha/ names six kombucha metagenomes (ENA
+    study PRJNA833075, runs SRR19040798, SRR19040808, SRR19040832, SRR19040843, SRR19040847 and SRR19040851; Landis et
+    al. 2022, mSystems), taken whole: 12 files, 3.1 GB, 21 million read pairs. A yeast, mostly Brettanomyces
+    bruxellensis, has 5 to 49% of the reads by the look at each run that NCBI publishes, next to acetic acid bacteria.
+    So the module eukaryote has something to find, which the rumen samples can't show, and Snakebite-MetaFungi gets a
+    demo with fungi on top of it. The demo empties hosts in config/features.yaml, as kombucha has no host, so it needs
+    no host genome.
+    With two demos, each has its folder: demo/rumen/ is what demo/ was, and demo/README.md lists both. So the script
+    wants the name: python3 workflow/scripts/setup_demo.py --demo kombucha --project <new folder>, or --demo rumen.
+    The tutorial of the book, README.md, docs/04-Usage.md and tests/real_run/README.md say so.
+    Tried: the sizes and checksums of the 12 files agree with ENA, the citation with Crossref, and the paper names the
+    study under "Data availability". The first 20,000 reads of two runs were read for their length and adapters. The
+    test sets up a project with each demo, without the downloads. No rule has run on the kombucha data.
+    Nothing in workflow/rules/ or config/ changed, so nothing runs again.
 1: New: a demo run. demo/ names a fixed public dataset that goes through the whole pipeline: three cow rumen
     metagenomes of the Ruminomics project (ENA study PRJEB21508, runs ERR2019410, ERR2019412 and ERR2019415), with
     the first 10 million read pairs of each. These are the example data that tests/real_run/ and the tutorial of the

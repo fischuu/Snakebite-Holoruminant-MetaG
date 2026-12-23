@@ -47,17 +47,20 @@ done
 
 ### As the demo
 
-The same three samples are the demo of the pipeline, in `demo/`. One command on a login node makes the project folder, downloads the first 10 million read pairs of each file straight from ENA, checks them, and writes the sample sheet:
+The same three samples are the demo `rumen` of the pipeline, in `demo/rumen/`. One command on a login node makes the project folder, downloads the first 10 million read pairs of each file straight from ENA, checks them, and writes the sample sheet:
 
 ```bash
-python3 workflow/scripts/setup_demo.py --list
+python3 workflow/scripts/setup_demo.py --list --demo rumen
 python3 workflow/scripts/setup_demo.py \
+    --demo rumen \
     --project /scratch/project_XXXXXXX/MetaG_demo \
     --account project_XXXXXXX \
     --resources /scratch/project_XXXXXXX/RESOURCES/resources
 ```
 
-It starts nothing, and ends with the databases that are missing and the commands to go on with. The demo is the way for a first look, with the settings of any project, and `tests/real_run/` above is the way to try every tool and to compare the results with those of this chapter. `demo/README.md` says how to cite the data. ENA names no publication for the study, so cite its accession, `PRJEB21508`.
+It starts nothing, and ends with the databases that are missing and the commands to go on with. The demo is the way for a first look, with the settings of any project, and `tests/real_run/` above is the way to try every tool and to compare the results with those of this chapter. `demo/rumen/README.md` says how to cite the data. ENA names no publication for the study, so cite its accession, `PRJEB21508`.
+
+There is a second demo, `kombucha`: six kombucha metagenomes, in which a yeast has up to half of the reads. It needs no host genomes, has fewer reads, and is the one to take for the module `eukaryote`. This chapter doesn't follow it. `demo/kombucha/README.md` describes it.
 
 ### With only Docker
 

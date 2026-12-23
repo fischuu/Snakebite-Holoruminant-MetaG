@@ -1,0 +1,19 @@
+# The files of the demo: where each one goes in the project, and where it comes from. workflow/scripts/setup_demo.py reads this.
+#
+# bytes, md5       of the file at the address, as ENA publishes them
+# unpack           empty: the file as it is. gunzip: unpacked. untar: the archive becomes a folder with this path
+# records          only the first records of a FASTQ file are kept, and the download stops after them. Empty: the whole file
+# records_md5      the md5 of the text of these records, not compressed
+path	address	bytes	md5	unpack	records	records_md5
+reads/SRR19040808_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/008/SRR19040808/SRR19040808_1.fastq.gz	286428561	14e88c748f8cac877b1bfcb9b67e83b9			
+reads/SRR19040808_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/008/SRR19040808/SRR19040808_2.fastq.gz	288230060	444cc1bb6ea5af220015fc998c547bb6			
+reads/SRR19040832_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/032/SRR19040832/SRR19040832_1.fastq.gz	194742859	f335ebf153240198fec5ca9e0e129cdb			
+reads/SRR19040832_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/032/SRR19040832/SRR19040832_2.fastq.gz	195917349	3a7f2251b56fe697ab35279b86cc4fc8			
+reads/SRR19040843_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/043/SRR19040843/SRR19040843_1.fastq.gz	393717461	99494b25e5b0fd95ae710b25baa19332			
+reads/SRR19040843_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/043/SRR19040843/SRR19040843_2.fastq.gz	405813279	dcf5771537c3809c885e837471543174			
+reads/SRR19040847_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/047/SRR19040847/SRR19040847_1.fastq.gz	205750701	976c8aa5e16eb9bbf18ac7f13983f821			
+reads/SRR19040847_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/047/SRR19040847/SRR19040847_2.fastq.gz	211228469	75f68d67f17223917d50005454e7fa1f			
+reads/SRR19040798_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/098/SRR19040798/SRR19040798_1.fastq.gz	200898460	e7de3acc7b11c7aa97e4471581f79af7			
+reads/SRR19040798_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/098/SRR19040798/SRR19040798_2.fastq.gz	207436637	0159fc68a2942b83586536b2edb6f1e4			
+reads/SRR19040851_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/051/SRR19040851/SRR19040851_1.fastq.gz	248422337	1686d9d31a6434be61be1c8f9361f300			
+reads/SRR19040851_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR190/051/SRR19040851/SRR19040851_2.fastq.gz	261545526	6d94349b7346992fe7dea53a1929a428			

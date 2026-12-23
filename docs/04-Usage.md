@@ -30,20 +30,23 @@ Every module has a report, a PDF in `Rreports/`. Running a module makes its repo
 
 ## Demo run
 
-A fixed public dataset goes through the whole pipeline: three cow rumen metagenomes from ENA, with 10 million read pairs each.
-Use it to see every step and result before you have data of your own, or to try a change on something known.
+Two fixed public datasets from ENA go through the whole pipeline. `rumen` has three cow rumen metagenomes with 10 million read pairs
+each: a very diverse community, with host reads to remove. `kombucha` has six kombucha metagenomes with 21 million read pairs together: a
+simple community of yeasts and bacteria, without a host. Use them to see every step and result before you have data of your own, or to
+try a change on something known.
 
 ```bash
 # What would be downloaded, and from where
-python3 workflow/scripts/setup_demo.py --list
+python3 workflow/scripts/setup_demo.py --list --demo kombucha
 
 # Make the project, download and check the reads, write the sample sheet. Run it on a login node, as it needs the network
-python3 workflow/scripts/setup_demo.py --project /scratch/project_XXXXXXX/MetaG_demo --account project_XXXXXXX \
-    --resources /scratch/project_XXXXXXX/RESOURCES/resources
+python3 workflow/scripts/setup_demo.py --demo kombucha --project /scratch/project_XXXXXXX/MetaG_demo_kombucha \
+    --account project_XXXXXXX --resources /scratch/project_XXXXXXX/RESOURCES/resources
 ```
 
 The script starts nothing. It ends with what is missing, such as a database, and with the commands to go on with, which are
-the same as for any project. [demo/README.md](../demo/README.md) describes the data, what to expect, and how to cite them.
+the same as for any project. [demo/README.md](../demo/README.md) lists the demos, and the README of each describes the data, what to
+expect, and how to cite them.
 
 ## Checking copied results
 

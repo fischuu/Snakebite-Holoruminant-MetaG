@@ -33,14 +33,15 @@ For troubleshooting, please visit the collection of most common errors: [Trouble
 
 # Demo run
 
-To see the whole pipeline work before you have data of your own, there is a demo with three public cow rumen metagenomes:
+To see the whole pipeline work before you have data of your own, there are two demos with public data: `rumen`, three cow rumen
+metagenomes, and `kombucha`, six kombucha metagenomes with yeasts and bacteria, which needs no host genomes:
 
 ```bash
-python3 workflow/scripts/setup_demo.py --project <new folder> --account <SLURM account> --resources <folder with the databases>
+python3 workflow/scripts/setup_demo.py --demo kombucha --project <new folder> --account <SLURM account> --resources <folder with the databases>
 ```
 
-It downloads the reads from ENA, checks them and sets up the project folder. See [demo/README.md](demo/README.md) for the data, what to
-expect and how to cite them.
+It downloads the reads from ENA, checks them and sets up the project folder. See [demo/README.md](demo/README.md) for the two demos, and
+the README of each for the data, what to expect and how to cite them.
 
 # Contributions
 
