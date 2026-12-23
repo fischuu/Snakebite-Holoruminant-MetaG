@@ -1,0 +1,30 @@
+# The databases that the runs of this demo need. workflow/scripts/setup_demo.py --databases downloads those that aren't there yet.
+#
+# path             in the project, or below the folder that is given with --resources, without resources/
+# bytes            of the file at the address
+# md5              of the file at the address. size: nobody publishes one, so only the size and the checksum inside of a gzip file are
+#                  compared. changes: the file is replaced now and then, so bytes is only about right
+# unpack           empty: the file as it is. gunzip: unpacked. untar: the archive becomes a folder with this path. folder: the archive has
+#                  this folder in it
+# runs             the runs of runs.tsv that need it
+path	address	bytes	md5	unpack	runs
+resources/reference	https://a3s.fi/Holoruminant-data/2025.04.04.reference.tar.gz	4286314128	size	folder	core all
+resources/databases/camper	https://a3s.fi/Holoruminant-data/2025.04.04.camper.tar.gz	35021507	size	folder	core all
+resources/databases/checkm2	https://a3s.fi/Holoruminant-data/2025.04.04.checkm2.tar.gz	1735175007	size	folder	core all
+resources/databases/diamond	https://a3s.fi/Holoruminant-data/2025.11.25.diamond.tar.gz	3847913326	size	folder	core all
+resources/databases/hyddb	https://a3s.fi/Holoruminant-data/2025.11.26.hyddb.tar.gz	283351	size	folder	core all
+resources/databases/metaphlan4	https://a3s.fi/Holoruminant-data/2025.04.04.metaphlan4.tar.gz	16489830315	size	folder	core all
+resources/databases/phyloflash	https://a3s.fi/Holoruminant-data/2025.11.25.phyloflash.tar.gz	11046402644	size	folder	core all
+resources/databases/singlem	https://a3s.fi/Holoruminant-data/2025.04.04.singlem.tar.gz	1441003987	size	folder	core all
+resources/databases/sylph	https://a3s.fi/Holoruminant-data/2025.04.04.sylph.tar.gz	13445349074	size	folder	core all
+resources/MAGScoT	https://a3s.fi/Holoruminant-data/2025.04.04.MAGScoT.tar.gz	3870706	size	folder	core all
+resources/databases/bakta	https://a3s.fi/Holoruminant-data/2025.04.04.bakta.tar.gz	78685362042	size	folder	all
+resources/databases/dram	https://a3s.fi/Holoruminant-data/2025.04.04.dram.tar.gz	558992372981	size	folder	all
+resources/databases/eggnog	https://a3s.fi/Holoruminant-data/2025.04.04.eggnog.tar.gz	18783571561	size	folder	all
+resources/databases/humann	https://a3s.fi/Holoruminant-data/2025.04.04.humann.tar.gz	56902519774	size	folder	all
+resources/databases/krona	https://a3s.fi/Holoruminant-data/2025.04.04.krona.tar.gz	30703977	size	folder	all
+resources/databases/phylophlan	https://a3s.fi/Holoruminant-data/2025.04.04.phylophlan.tar.gz	126343280868	size	folder	all
+resources/databases/gtdbtk/release220	https://data.gtdb.ecogenomic.org/releases/release220/220.0/auxillary_files/gtdbtk_package/full_package/gtdbtk_r220_data.tar.gz	108491169765	size	folder	all
+resources/databases/kraken2/kraken2_Standard_20240112	https://genome-idx.s3.amazonaws.com/kraken/k2_standard_20240112.tar.gz	59127687492	size	untar	all
+resources/databases/eggnog7/eggnog7_20251223_master_search_table.tsv.gz	https://a3s.fi/eggnog_devel/eggnog7_20251223_master_search_table.tsv.gz	1880879305	size		all
+resources/databases/eggnog7/eggnog7_20251223_proteins.dmnd	https://a3s.fi/eggnog_devel/eggnog7_20251223_proteins.dmnd	23898559912	size		all

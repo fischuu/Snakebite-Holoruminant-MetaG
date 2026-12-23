@@ -251,9 +251,11 @@ number) — bump `CHANGELOG`, not a separate version constant, when releasing.
 `demo/` has the demos of the pipeline: fixed public datasets that go through all of it, each in a folder of its own. `demo/rumen/` is three
 cow rumen metagenomes, the samples of the book's tutorial, and `demo/kombucha/` six kombucha metagenomes with many reads of a yeast and no
 host. In such a folder, `files.tsv` has the files with their addresses and checksums, `samples.tsv` the sample sheet, an optional
-`settings.tsv` the settings that differ from `config/`, and `README.md` what the data are and how to cite them. `demo/README.md` lists the
-demos. `workflow/scripts/setup_demo.py --demo <name>` makes a project from one on a login node. It is no rule, as compute nodes may have no
-network. The script and `tests/functions/test_demo.py` are the same in all pipelines. If a setting or a column of the sample sheet gets
+`settings.tsv` the settings that differ from `config/`, `runs.tsv` what can be run (the first one is the default), `databases.tsv` the
+databases that each run needs, and `README.md` what the data are and how to cite them. `demo/README.md` lists the demos.
+`workflow/scripts/setup_demo.py --demo <name>` makes a project from one on a login node, and downloads its databases with `--databases`. It
+is no rule, as compute nodes may have no network. Snakekeeper's button "Demo" calls it and reads its `--json`, so a change of its options or
+output needs one there too. A tool with a new database gets it into `databases.tsv`, or its rule isn't in the run `core`. The script and `tests/functions/test_demo.py` are the same in all pipelines. If a setting or a column of the sample sheet gets
 another name, change the demos too: the test sets up a project with each. The demos of Snakebite-MetaFungi work on the finished projects of
 these two, so change them as well when a demo here gets another name or other samples.
 

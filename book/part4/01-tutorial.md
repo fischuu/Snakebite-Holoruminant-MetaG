@@ -58,7 +58,7 @@ python3 workflow/scripts/setup_demo.py \
     --resources /scratch/project_XXXXXXX/RESOURCES/resources
 ```
 
-It starts nothing, and ends with the databases that are missing and the commands to go on with. The demo is the way for a first look, with the settings of any project, and `tests/real_run/` above is the way to try every tool and to compare the results with those of this chapter. `demo/rumen/README.md` says how to cite the data. ENA names no publication for the study, so cite its accession, `PRJEB21508`.
+It starts nothing, and ends with the databases that are missing and the commands to go on with. With `--databases` it downloads these too, for the run that `--run` names: `core` needs about 50 GB, `all` more than 1 TB. In Snakekeeper, the button **Demo** does all of this and starts the run. The demo is the way for a first look, with the settings of any project, and `tests/real_run/` above is the way to try every tool and to compare the results with those of this chapter. `demo/rumen/README.md` says how to cite the data. ENA names no publication for the study, so cite its accession, `PRJEB21508`.
 
 There is a second demo, `kombucha`: six kombucha metagenomes, in which a yeast has up to half of the reads. It needs no host genomes, has fewer reads, and is the one to take for the module `eukaryote`. This chapter doesn't follow it. `demo/kombucha/README.md` describes it.
 

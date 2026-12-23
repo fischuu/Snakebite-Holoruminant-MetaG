@@ -9,6 +9,7 @@ import gzip
 import hashlib
 import http.server
 import io
+import json
 import os
 import re
 import tarfile
@@ -236,8 +237,10 @@ class Configuration(Planted):
 
     def test_paths_in_a_configuration(self):
         text = ('genome: "resources/reference/genome.fa.gz"  # not/this one\nurl: https://example.org/a/b\nsex: "X,Y"\n'
-                "list: [resources/a.fa, 'resources/b.fa']\n- resources/databases/k2\nabsolute: /scratch/project-1/x\nagain: resources/a.fa\n")
-        self.assertEqual(self.s.paths_in(text), ["resources/reference/genome.fa.gz", "resources/a.fa", "resources/b.fa", "resources/databases/k2"])
+                "list: [resources/a.fa, 'resources/b.fa']\n- resources/databases/k2\nabsolute: /scratch/project-1/x\nagain: resources/a.fa\n"
+                "dram: resources/databases/dram/2024/\nboth: ['resources/c/', resources/d/]\n")
+        self.assertEqual(self.s.paths_in(text), ["resources/reference/genome.fa.gz", "resources/a.fa", "resources/b.fa", "resources/databases/k2",
+                                                 "resources/databases/dram/2024", "resources/c", "resources/d"])
 
     def test_what_is_missing(self):
         self.project.mkdir()
@@ -270,6 +273,99 @@ class Downloads(Planted):
         self.assertEqual(list(self.s.chunks_of(f"http://127.0.0.1:{server.server_port}/file.bin")), [b"0123", b"4567", b"89"])
         with self.assertRaises(OSError):
             list(self.s.chunks_of(f"http://127.0.0.1:{server.server_port}/nothing"))
+        # This server knows no ranges and sends all of it, and only what is wanted comes on
+        self.assertEqual(b"".join(self.s.chunks_of(f"http://127.0.0.1:{server.server_port}/file.bin", 6)), b"6789")
+
+    def serve(self, answer):
+        """The address of a server that answers with this function of the handler"""
+        class Handler(http.server.BaseHTTPRequestHandler):
+            do_GET = answer
+
+            def log_message(self, *arguments):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}/file.bin"
+
+    def test_only_the_rest_of_a_file_is_asked_for(self):
+        asked = []
+
+        def answer(handler):
+            asked.append(handler.headers.get("Range"))
+            start = int(asked[-1][6:-1])
+            handler.send_response(206 if start < 10 else 416)
+            handler.send_header("Content-Length", str(max(0, 10 - start)))
+            handler.end_headers()
+            handler.wfile.write(b"0123456789"[start:])
+
+        address = self.serve(answer)
+        self.assertEqual(b"".join(self.s.chunks_of(address, 7)), b"789")
+        self.assertEqual(list(self.s.chunks_of(address, 10)), [])  # everything was here already
+        self.assertEqual(asked, ["bytes=7-", "bytes=10-"])
+
+    def test_an_answer_that_ends_too_early_is_an_error(self):
+        def answer(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Length", "10")
+            handler.end_headers()
+            handler.wfile.write(b"0123")
+
+        came = []
+        with self.assertRaisesRegex(OSError, "ended after 4 bytes of 10 bytes|IncompleteRead"):
+            for chunk in self.s.chunks_of(self.serve(answer)):
+                came.append(chunk)
+
+    def test_a_broken_download_goes_on_where_it_stopped(self):
+        text = b"".join(b">chr%d\n%s\n" % (n, md5(b"%d" % n).encode()) for n in range(20))
+        data, starts = packed(text), []
+
+        def source(address, start=0):
+            starts.append(start)
+            yield data[start:start + 20]
+            if len(starts) < 3:
+                raise OSError("connection reset")
+            yield data[start + 20:]
+
+        for check in (md5(data), "size", "changes"):
+            del starts[:]
+            row = self.one(path=f"resources/{check}.fa", bytes=len(data), md5=check, unpack="gunzip")
+            self.assertEqual(self.s.download([row], self.project, source, self.said.append, wait=0), 0)
+            self.assertEqual(starts, [0, 20, 40])
+            self.assertEqual((self.project / f"resources/{check}.fa").read_bytes(), text)
+        self.assertIn("            goes on after 20 bytes", self.said)
+        self.assertEqual(sorted(p.suffix for p in (self.project / "resources").iterdir()), [".fa"] * 3)
+
+    def test_a_file_that_changes_at_its_address_may_have_another_size(self):
+        self.data["a"] = packed(GENOME)
+        self.s.fetch(self.one(path="tax.gz", bytes=5, md5="changes"), self.project, self.source, self.said.append)
+        with self.assertRaisesRegex(self.s.Problem, "bytes came, and not 5"):
+            self.s.fetch(self.one(path="other.gz", bytes=5, md5="size"), self.project, self.source, self.said.append)
+        self.data["a"] = packed(GENOME)[:-6]
+        with self.assertRaisesRegex(self.s.Problem, "in the middle of the compressed data"):  # nothing is unpacked, but looked through
+            self.s.fetch(self.one(path="cut.gz", bytes=5, md5="changes"), self.project, self.source, self.said.append)
+        self.assertEqual([p.name for p in self.project.iterdir()], ["tax.gz"])
+
+    def test_two_programs_do_not_load_the_same_file(self):
+        path = self.write("project/genome.fa.gz.part", b"")
+        with open(str(path), "ab") as first, open(str(path), "ab") as second:
+            self.assertTrue(self.s.only_one(first))
+            self.assertFalse(self.s.only_one(second))
+            self.data["a"] = packed(GENOME)
+            with self.assertRaisesRegex(self.s.Problem, "somebody else is loading genome.fa.gz"):
+                self.s.fetch(self.one(path="genome.fa.gz", bytes=1), self.project, self.source, self.said.append)
+        self.assertTrue(path.exists())  # it belongs to the other one
+
+    def test_an_archive_that_has_its_folder_in_it(self):
+        data = self.archive([("checkm2/db/a.dmnd", b"x"), ("other.txt", b"y")])
+        self.data["a"] = data
+        self.s.fetch(self.one(path="resources/checkm2", bytes=len(data), md5="size", unpack="folder"), self.project, self.source, self.said.append)
+        self.assertEqual((self.project / "resources/checkm2/db/a.dmnd").read_bytes(), b"x")
+        with self.assertRaisesRegex(self.s.Problem, "no folder gtdbtk in it"):
+            self.s.fetch(self.one(path="resources/gtdbtk", bytes=len(data), md5="size", unpack="folder"), self.project, self.source, self.said.append)
+        self.assertEqual([p.name for p in (self.project / "resources").iterdir()], ["checkm2"])
 
     def test_gzipped_text_also_of_several_files_in_one(self):
         both = packed(b"one\n") + packed(b"two\n")
@@ -334,8 +430,9 @@ class Downloads(Planted):
         self.s.fetch(self.one(path="resources/genome.fa", bytes=len(data), md5=md5(data), unpack="gunzip"), self.project, self.source, self.said.append)
         self.assertEqual((self.project / "resources/genome.fa").read_bytes(), GENOME)
         self.data["a"] = data[:-1] + b"x"
-        with self.assertRaisesRegex(self.s.Problem, "the compressed data are damaged"):
-            self.s.fetch(self.one(path="resources/other.fa", bytes=len(data), md5=md5(data), unpack="gunzip"), self.project, self.source, self.said.append)
+        for check, message in ((md5(data), "bytes with the md5"), ("size", "the compressed data are damaged"), ("changes", "the compressed data are damaged")):
+            with self.assertRaisesRegex(self.s.Problem, message):
+                self.s.fetch(self.one(path="resources/other.fa", bytes=len(data), md5=check, unpack="gunzip"), self.project, self.source, self.said.append)
         self.assertEqual(sorted(p.name for p in (self.project / "resources").iterdir()), ["genome.fa"])
 
     def test_a_file_or_a_folder_goes_away(self):
@@ -405,6 +502,107 @@ class Downloads(Planted):
         self.assertEqual(self.s.download(files, self.project, self.source, self.said.append, wait=0), 1)
         self.assertIn("  attempt 5 of 5 failed: has 1 records, and not the 2 that the demo takes", self.said)
         self.assertIn("  loading   reads/a_1.fastq.gz: the first 2 records of %d bytes from https://example.org/reads/a_1.fastq.gz" % len(packed(FASTQ)), self.said)
+
+
+class Runs(Planted):
+    """runs.tsv and databases.tsv"""
+    def setUp(self):
+        super().setUp()
+        self.write("Pipeline/demo/runs.tsv", "name\ttargets\ttext\ncore\treads assemble\tWithout Kraken 2\nall\tall\tEverything\n")
+        self.database = self.archive([("kraken2/hash.k2d", b"hash")])
+        self.data["https://example.org/kraken2.tar.gz"] = self.database
+        self.table_of(("resources/databases/kraken2", "https://example.org/kraken2.tar.gz", str(len(self.database)), "size", "folder", "all"))
+
+    archive = Downloads.archive
+
+    def table_of(self, *lines):
+        self.write("Pipeline/demo/databases.tsv", TAB.join(self.s.DATABASES) + "\n" + "".join(TAB.join(line) + "\n" for line in lines))
+
+    def test_the_runs(self):
+        self.assertEqual([r["name"] for r in self.s.runs_of(self.kit)], ["core", "all"])
+        self.assertEqual(self.s.run_of(self.kit)["targets"], "reads assemble")
+        self.assertEqual(self.s.run_of(self.kit, "all")["text"], "Everything")
+        with self.assertRaisesRegex(self.s.Problem, "no run none. There are: core, all"):
+            self.s.run_of(self.kit, "none")
+        for line in ("Core\tall\tText", "core\tall; rm\tText", "core\tall\t"):
+            self.write("Pipeline/demo/runs.tsv", "name\ttargets\ttext\n" + line + "\n")
+            with self.assertRaisesRegex(self.s.Problem, "a run needs a name"):
+                self.s.runs_of(self.kit)
+        (self.kit / "runs.tsv").unlink()
+        self.assertEqual((self.s.runs_of(self.kit), self.s.run_of(self.kit)), ([], None))
+        with self.assertRaisesRegex(self.s.Problem, "has no runs.tsv"):
+            self.s.run_of(self.kit, "all")
+
+    def test_the_databases_of_a_run(self):
+        self.assertEqual([r["path"] for r in self.s.databases_of(self.kit)], ["resources/databases/kraken2"])
+        self.assertEqual((self.s.databases_of(self.kit, "core"), len(self.s.databases_of(self.kit, "all"))), ([], 1))
+
+    def test_a_wrong_line_in_the_databases_stops(self):
+        good = ["resources/databases/k", "https://example.org/a", "10", "size", "", "all"]
+        for column, value, message in [(0, "databases/k", "in resources/"), (0, "resources", "in resources/"), (0, "resources/../k", "in resources/"),
+                                       (1, "http://example.org", "https://"), (2, "1 GB", "whole number"), (3, "none", "md5 is"),
+                                       (4, "unzip", "unpack is"), (5, "", "name runs"), (5, "all most", "most is none")]:
+            line = list(good)
+            line[column] = value
+            self.table_of(line)
+            with self.assertRaisesRegex(self.s.Problem, message, msg=value):
+                self.s.databases_of(self.kit)
+
+    def test_a_run_only_misses_its_own_databases(self):
+        self.assertEqual(self.set_up(run="core"), 0)
+        self.assertEqual(self.set_up(run="all"), 1)
+        self.assertIn("  resources/databases/kraken2", self.said)
+        self.assertIn("With --databases, this script downloads the databases too. --list says how large they are.", self.said)
+        self.assertIn("bash run_Pipeline.sh all -n", self.said[-1])
+
+    def test_databases_come_into_the_project(self):
+        self.assertEqual(self.set_up(run="all", databases=True), 0)
+        self.assertEqual(self.text("resources/databases/kraken2/hash.k2d"), "hash")
+        self.assertEqual(self.set_up(run="all", databases=True), 0)
+        self.assertEqual(sum("loading   resources/databases/kraken2" in line for line in self.said), 1)
+
+    def test_databases_come_into_the_shared_folder_and_are_linked(self):
+        shared = self.top / "new/shared"
+        self.assertEqual(self.set_up(run="all", databases=True, resources=str(shared)), 0)
+        self.assertEqual((shared / "databases/kraken2/hash.k2d").read_text(), "hash")
+        self.assertEqual(self.text("resources/databases/kraken2/hash.k2d"), "hash")
+        self.assertFalse((shared / "reference").exists())  # the genome of the demo stays in the project
+        second = self.top / "second"
+        self.assertEqual(self.s.set_up(self.pipeline, self.kit, second, source=self.source, say=self.said.append, run="all", databases=True, resources=str(shared)), 0)
+        self.assertEqual(sum("loading   databases/kraken2" in line for line in self.said), 1)
+
+    def test_half_a_database_does_not_count(self):
+        self.data["https://example.org/kraken2.tar.gz"] = self.database[:-30]
+        self.s.TRIES = 1
+        self.assertEqual(self.set_up(run="all", databases=True), 2)
+        self.write("project/resources/databases/kraken2.part", "x")
+        self.assertFalse(self.s.is_there(self.project, "resources/databases/kraken2"))
+        self.assertEqual(self.s.missing(self.project, [], self.s.databases_of(self.kit, "all")), ["resources/databases/kraken2"])
+
+    def test_a_path_in_the_shared_folder(self):
+        self.assertEqual(self.s.below_resources("resources/databases/kraken2"), "databases/kraken2")
+
+    def test_what_a_program_reads(self):
+        self.write("Pipeline/demo/settings.tsv", "file\tkey\tvalue\nconfig.yaml\tassembler\t\"{metag_project}\"\n")
+        self.write("shared/databases/kraken2/hash.k2d", "x")
+        found = self.s.all_about(self.pipeline, str(self.project / "deep/er"), str(self.top / "shared"))
+        self.assertGreater(min(found["free"].values()), 0)
+        demo, = found["demos"]
+        self.assertEqual((demo["name"], demo["title"], demo["text"], demo["files"], demo["cut"], demo["asks"]), ("", "Demo", "Two reads.", 2, True, ["metag_project"]))
+        self.assertEqual([(r["name"], [d["there"] for d in r["databases"]]) for r in demo["runs"]], [("core", []), ("all", [True])])
+        self.assertFalse(self.s.about(self.kit)["runs"][1]["databases"][0]["there"])
+        self.assertEqual(self.s.all_about(self.pipeline)["free"], {"project": None, "resources": None})
+
+    def test_the_list_names_the_runs(self):
+        self.s.show(self.kit, self.s.files_of(self.kit), self.said.append)
+        self.assertIn("  --run core: Without Kraken 2\n      reads assemble", self.said)
+        self.assertIn(f"      Databases, with --databases: {len(self.database)} bytes, resources/databases/kraken2", self.said)
+
+    def test_the_json_from_the_command_line(self):
+        self.s.PIPELINE, out = self.pipeline, io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.s.main(["--list", "--json"]), 0)
+        self.assertEqual(json.loads(out.getvalue())["demos"][0]["cite"], "Study PRJEB0000.\nA paper, https://doi.org/10.1000/x")
 
 
 class Steps(Planted):
@@ -545,6 +743,14 @@ class OwnDemo(unittest.TestCase):
                 for row in files:
                     if row["records"]:
                         self.assertTrue(row["path"].endswith(".gz"), f"{row['path']}: the first records are written with gzip")
+
+    def test_the_runs_and_their_databases(self):
+        for kit in self.kits:
+            with self.subTest(kit=kit.name):
+                self.assertTrue(self.s.runs_of(kit), "runs.tsv is missing: it says what to run with the demo")
+                rows = self.s.databases_of(kit)
+                self.assertEqual(len({row["path"] for row in rows}), len(rows))
+                self.assertFalse({row["path"] for row in rows} & {row["path"] for row in self.s.files_of(kit)})
 
     def test_the_data_are_cited(self):
         for kit in self.kits:

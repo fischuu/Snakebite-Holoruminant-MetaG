@@ -21,6 +21,10 @@ The first command shows what would be downloaded, and how to cite the data. The 
 downloads the reads on the computer where you call it, so on a login node, checks them, and writes the sample sheet and the settings of
 the demo. It starts nothing: it ends with the commands to go on with. If a download breaks, call it again with the same folder.
 
+**In Snakekeeper**, the button **Demo** of this pipeline does all of this, downloads the databases too, and starts the run when everything
+is there. You choose the demo and what of it to run there. By hand, `--run <name>` prepares one of the runs in `runs.tsv` of the demo, and
+`--databases` downloads what is missing of its databases.
+
 Each folder has its own README.md, which says what the data are, how to cite them, and what to expect.
 
 Which one to take: `kombucha` for a first try, as it has fewer reads, a community that is easy to assemble, and needs no host genomes.

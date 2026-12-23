@@ -3,6 +3,14 @@
 
 Version 0.9.*:
 -----------
+3: New: the demo can be set up with one button in Snakekeeper, which also downloads what is needed and starts the run. For this,
+   runs.tsv of each demo names what can be run: core (from the reads to genomes, with the tools whose databases are small) and all
+   (the whole pipeline and the module eukaryote). databases.tsv names the databases of each run with their addresses: about 50 GB
+   for core and 1.1 TB for all. The Kraken 2 and GTDB-Tk databases in it come from their official places, and the others from the
+   archives of docs/02-Installation.md. setup_demo.py has --run <name>, --databases (downloads those that are missing, into the
+   folder of --resources if one is given) and --json (what there is, for programs). A download that broke now goes on in the
+   middle of the file. A path with a / at its end in features.yaml, such as that of DRAM, was never reported as missing, and is
+   now.
 2: A second demo, kombucha, and the first one is now called rumen. demo/kombucha/ names six kombucha metagenomes (ENA
     study PRJNA833075, runs SRR19040798, SRR19040808, SRR19040832, SRR19040843, SRR19040847 and SRR19040851; Landis et
     al. 2022, mSystems), taken whole: 12 files, 3.1 GB, 21 million read pairs. A yeast, mostly Brettanomyces

@@ -17,6 +17,10 @@ The first command shows what would be downloaded. The second one makes the proje
 computer where you call it, so on a login node, checks them, and writes the sample sheet and the setting of the demo. It starts nothing: it
 ends with the commands to go on with. If a download breaks, call it again with the same folder.
 
+**In Snakekeeper**, the button **Demo** of this pipeline does all of this, downloads the databases too, and starts the run when everything
+is there. It offers the runs of `runs.tsv`: `core` and `all`. By hand, `--run <name>` prepares one of them. `--databases` downloads what is
+missing of the databases in `databases.tsv`, for the run that you chose.
+
 ## The data
 
 Six metagenomes of kombucha from the European Nucleotide Archive (ENA), study
@@ -60,9 +64,10 @@ see https://www.ebi.ac.uk/ena/browser/about/data-reuse .
 
 ## What you need
 
-- The databases of `config/features.yaml`, as described in `docs/02-Installation.md`. The demo doesn't bring them. `--resources` links a
-  folder that has them into the project, and the script lists what it doesn't find. For a module that you don't want to run, its databases
-  can be missing.
+- The databases of `config/features.yaml`. With `--databases`, the script downloads those of the chosen run that aren't there: about 48 GB
+  for `core`, and 1,080 GB for `all`, as packed files that need more room when they are unpacked. They go to the folder of `--resources`,
+  for all projects that use it, or without it into the project. If you have them, as described in `docs/02-Installation.md`, `--resources`
+  links them. The script lists what it doesn't find. For a module that you don't want to run, its databases can be missing.
 - No host genomes. The demo empties `hosts`, see below.
 - About 3 GB for the reads, and room for the results of seven assemblies.
 
@@ -73,6 +78,10 @@ The demo changes one setting of the project:
 | `hosts` in `config/features.yaml` | empty | Kombucha has no host. NCBI's look at the reads finds next to no DNA of the tea plant, and at most 0.02 % of human. Only MD has 1.5 % of plants, nearly all of ginger. So the reads go from fastp straight to the next modules |
 
 ## Run it
+
+Two runs are prepared. `core` goes from the reads to genomes, with the tools whose databases are small, and leaves out Bakta, DRAM, CAMPER
+on the genomes, eggNOG, GTDB-Tk, HUMAnN, Kraken 2 and PhyloPhlAn. It has all that the demo of Snakebite-MetaFungi reads. `all` is the whole
+pipeline with the module `eukaryote`. The script prints the command for the one that you chose.
 
 The script prints the commands. The whole pipeline is `bash run_Snakebite-Holoruminant-MetaG.sh`, and one module after the other works too,
 for example `bash run_Snakebite-Holoruminant-MetaG.sh reads`, then `preprocess`, and so on.
