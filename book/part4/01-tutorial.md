@@ -45,6 +45,20 @@ for stage in reads reference preprocess read_annotate assemble quantify contig_a
 done
 ```
 
+### As the demo
+
+The same three samples are the demo of the pipeline, in `demo/`. One command on a login node makes the project folder, downloads the first 10 million read pairs of each file straight from ENA, checks them, and writes the sample sheet:
+
+```bash
+python3 workflow/scripts/setup_demo.py --list
+python3 workflow/scripts/setup_demo.py \
+    --project /scratch/project_XXXXXXX/MetaG_demo \
+    --account project_XXXXXXX \
+    --resources /scratch/project_XXXXXXX/RESOURCES/resources
+```
+
+It starts nothing, and ends with the databases that are missing and the commands to go on with. The demo is the way for a first look, with the settings of any project, and `tests/real_run/` above is the way to try every tool and to compare the results with those of this chapter. `demo/README.md` says how to cite the data. ENA names no publication for the study, so cite its accession, `PRJEB21508`.
+
 ### With only Docker
 
 `book/examples/real_tools/` holds the scripts for the small run of this chapter. A stand-in for Apptainer starts the commands with Docker, as its `README.md` explains. Compared with a real project, this run differs in these ways:

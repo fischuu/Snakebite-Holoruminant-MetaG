@@ -10,6 +10,9 @@ reads of the file, not a random sample.
 Each sample gets its own assembly, and all three also go into one co-assembly called `coasm`, so you get four assemblies. To change that, edit the
 column `assembly_ids` of `config/samples.tsv` after step 1.
 
+`workflow/scripts/setup_demo.py` sets up a project with the same samples straight from ENA, see `demo/README.md`. Take that one to
+try the pipeline, and these scripts to record a run for the book and the tests.
+
 ## What you need
 
 - A clone of this repository on the cluster

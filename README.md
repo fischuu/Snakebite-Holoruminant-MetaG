@@ -31,6 +31,17 @@ Information for additional tools: [Extra](https://github.com/fischuu/Pipeline-Ho
 For troubleshooting, please visit the collection of most common errors: [Troubleshooting](https://github.com/fischuu/Pipeline-Holoruminant-Meta/blob/main/docs/10-Troubleshooting.md)
 
 
+# Demo run
+
+To see the whole pipeline work before you have data of your own, there is a demo with three public cow rumen metagenomes:
+
+```bash
+python3 workflow/scripts/setup_demo.py --project <new folder> --account <SLURM account> --resources <folder with the databases>
+```
+
+It downloads the reads from ENA, checks them and sets up the project folder. See [demo/README.md](demo/README.md) for the data, what to
+expect and how to cite them.
+
 # Contributions
 
 List of contributing authors:

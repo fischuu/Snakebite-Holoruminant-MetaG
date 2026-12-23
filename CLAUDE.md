@@ -246,6 +246,14 @@ The pipeline version shown in logs/reports is parsed out of the `CHANGELOG` file
 (`get_version_from_changelog()` in `workflow/Snakefile`, matching `Version X.Y.*:` and a leading patch
 number) — bump `CHANGELOG`, not a separate version constant, when releasing.
 
+### Demo
+
+`demo/` is the demo of the pipeline: a fixed public dataset that goes through all of it. `demo/files.tsv` has the files with their
+addresses and checksums, `demo/samples.tsv` the sample sheet, an optional `demo/settings.tsv` the settings that differ from `config/`,
+and `demo/README.md` what the data are and how to cite them. `workflow/scripts/setup_demo.py` makes a project from it on a login
+node. It is no rule, as compute nodes may have no network. The script and `tests/functions/test_demo.py` are the same in all
+pipelines. If a setting or a column of the sample sheet gets another name, change the demo too: the test sets up a project with it.
+
 ### Description
 
 `docs/pipeline.yaml` says what the pipeline and each module are for, and http://snakep.it is made from it. Change it when a module

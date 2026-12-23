@@ -3,6 +3,24 @@
 
 Version 0.9.*:
 -----------
+1: New: a demo run. demo/ names a fixed public dataset that goes through the whole pipeline: three cow rumen
+    metagenomes of the Ruminomics project (ENA study PRJEB21508, runs ERR2019410, ERR2019412 and ERR2019415), with
+    the first 10 million read pairs of each. These are the example data that tests/real_run/ and the tutorial of the
+    book use already, now taken straight from ENA.
+    python3 workflow/scripts/setup_demo.py --project <new folder> makes the project folder as for any project,
+    downloads the files of demo/files.tsv where it is called, so on a login node, checks each against its checksum,
+    writes the sample sheet, links existing databases with --resources, and says what is missing and how to go on.
+    Each file gets five attempts with growing pauses, as ENA refuses a connection now and then, and a download
+    that broke goes on with a second call. --list only shows what would come. Nothing is a rule, as
+    compute nodes may have no network. demo/README.md says what the data are, what to expect and how to cite them,
+    and the script prints the citation.
+    The script and its test (tests/functions/test_demo.py) are the same in all Snakebite pipelines, and each has its
+    own demo/. The test also sets up a project with the pipeline's demo, without the downloads.
+    Tried: the script's functions one by one, with planted files. The checksums of the first 10 million pairs are
+    those of the subsets that the earlier tests ran with, and the script's functions get the same from ENA's files.
+    One of these streams from ENA had other content once, and the right one at the repeat: the script takes no such
+    file, and tries again. A whole run of the demo on a cluster is still to come.
+    Nothing in workflow/rules/ or config/ changed, so nothing runs again.
 0: Host removal in one stream, Kraken2 in batches, and two settings for the analysis: CheckM2 for dRep, --meta for
     Bakta. With the defaults, the numbers stay those of 0.8.
 

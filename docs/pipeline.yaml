@@ -40,6 +40,7 @@ needs:
   - The databases of the tools that you want to use. All of them together take about 3 TB, so get only those of the modules that you need.
 links:
   Handbook (PDF, more than 450 pages): book/Snakebite-MetaG-book.pdf
+  Demo run with public data: demo/README.md
 
 # One entry for each folder in workflow/rules/. `first: true` marks the results to look at first.
 modules:

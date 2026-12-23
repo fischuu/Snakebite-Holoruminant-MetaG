@@ -30,6 +30,9 @@ the documentation of a tool, or from another program. Copying what the function 
 | `workflow/scripts/*.py` | `test_scripts.py` | `script("name.py")` for one function, `call("name.py", "--option", file)` to run it as a rule does |
 | `workflow/scripts/R/report_helpers.R` | `test_report_own.R` | by its name, see the top of `run.R` |
 
+`test_demo.py` tests `workflow/scripts/setup_demo.py`, and it also sets up a project with `demo/` of this pipeline, without the downloads. So it fails
+if the demo changes a setting that `config/` doesn't have, or if its sample sheet names a file that `demo/files.tsv` doesn't bring.
+
 Good cases to test: the normal one, the empty one (no bins, no reads), the first and the last of a list, and the input that has to stop with a message.
 
 If a function can't have a test, or not yet, write it into `untested.tsv`: file, function and the reason, with tabs between them. Once it has a
@@ -41,7 +44,7 @@ in the first line of its docstring, or `known_bug = "what is wrong"` in R. Every
 ## Files that are the same in all pipelines
 
 `run.py`, `run.R`, `pipeline.py`, this file, and the tests of the shared functions: `test_shared.py`, `test_report_rules.py`,
-`test_result_checksums.py` and `test_report_helpers.R`. Their original is in Snakebite-Holoruminant-MetaG. Change them there, and copy them to the
+`test_result_checksums.py`, `test_demo.py` and `test_report_helpers.R`. Their original is in Snakebite-Holoruminant-MetaG. Change them there, and copy them to the
 other pipelines that have them.
 
 ## What these tests don't show
