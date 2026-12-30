@@ -35,6 +35,7 @@ SOFTWARE.
 ## MAGScoT
 
 `workflow/scripts/MAGScoT/` contains a copy of MAGScoT (https://github.com/ikmb/MAGScoT), licensed
-under the GNU General Public License v3. Our `MAGScoT.R` differs from the upstream file only in
-whitespace. The licence text is in
+under the GNU General Public License v3. Our `MAGScoT.R` differs from the upstream file in
+whitespace and, since 2026-12-30, in one place that is marked in the file: the merging of bins ends when no bins overlap,
+where the original stops with an error. The licence text is in
 [`workflow/scripts/MAGScoT/LICENSE`](workflow/scripts/MAGScoT/LICENSE).

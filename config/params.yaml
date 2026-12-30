@@ -52,7 +52,7 @@ assemble:
     # genomes get into the catalogue, and is what we recommend for a new project
     quality: "checkm1"
   magscot:
-    extra: "--n_iter=1" # The default of 2 can crash when a round has one candidate bin, and the rule then goes on without bins
+    extra: "--n_iter=1" # Rounds of bin merging. MAGScoT's own default is 2
     threshold : "0.5" # Scoring minimum completeness threshold [default=0.5]"
 
 quantify:

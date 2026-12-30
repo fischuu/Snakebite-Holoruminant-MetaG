@@ -54,3 +54,6 @@ jobs:
         run: |
           bash tests/diamond_summary/run_test.sh
           bash tests/coverm_table/run_test.sh
+
+      - name: The bin merging of MAGScoT
+        run: bash tests/magscot/run_test.sh

@@ -287,12 +287,12 @@ A poor assembly is a result and not a problem, and one bad assembly may not stop
 | Only one binner found bins | MAGScoT says "Only output from one binning" and only scores |
 | Fewer contigs in bins than bins | MAGScoT says so and ends |
 
-MAGScoT ends with 0 in the last three cases, so the rule reads MAGScoT's messages in its own log to tell them apart. Everything else stops the rule: an error of R, and a table that MAGScoT refuses with "Aborting execution". Until version 0.6, the rule ended with `|| echo "MAGScoT failed, most likely no viable bins"`, which took every failure for an assembly without bins and hid real errors. `tests/no_bins/run_test.sh` tests all these cases with a stand-in for MAGScoT.
+MAGScoT ends with 0 in the last three cases, so the rule reads MAGScoT's messages in its own log to tell them apart. Everything else stops the rule: an error of R, and a table that MAGScoT refuses with "Aborting execution". Until version 0.6, the rule ended with `|| echo "MAGScoT failed, most likely no viable bins"`, which took every failure for an assembly without bins and hid real errors. `tests/no_bins/run_test.sh` tests all these cases with a stand-in for MAGScoT, and `tests/magscot/run_test.sh` tests the merging of the real script.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `assemble: magscot: threshold` | `"0.5"` | Minimum completeness of a bin, as a fraction |
-| `assemble: magscot: extra` | `"--n_iter=1"` | Further options. Here, one round of merging. The default of 2 crashed on real data when a round had only one candidate bin, as @sec-tool-magscot explains |
+| `assemble: magscot: extra` | `"--n_iter=1"` | Further options. Here, one round of merging. MAGScoT's own default is 2. See @sec-tool-magscot for the crash that this setting once avoided |
 
 MAGScoT's script comes with the pipeline, in `workflow/scripts/MAGScoT/`.
 

@@ -3,6 +3,14 @@
 
 Version 0.9.*:
 -----------
+4: Fixed: MAGScoT stopped with "Join columns in `x` must be present in the data" for an assembly in which no two bins overlap
+   enough to be merged. This is a mistake in MAGScoT itself: it has a check for this case, but only after the lines that fail.
+   It could happen in the first round of merging already, so --n_iter=1, which the rule's message suggests, didn't help. Our
+   copy of MAGScoT.R now ends the merging there and goes on with the bins of the binners, as --skip_merge_bins would. Results
+   that exist don't change, and nothing runs again. The message of assemble__magscot__run stays as it is for now, as a
+   changed command would make Snakemake run MAGScoT again in every project. New test: tests/magscot/run_test.sh, with the real
+   script on made-up bins. Also run on the tables of the tutorial's assemblies: the same bins as before. Not yet run in the
+   container of the pipeline or on a cluster.
 3: New: the demo can be set up with one button in Snakekeeper, which also downloads what is needed and starts the run. For this,
    runs.tsv of each demo names what can be run: core (from the reads to genomes, with the tools whose databases are small) and all
    (the whole pipeline and the module eukaryote). databases.tsv names the databases of each run with their addresses: about 50 GB
