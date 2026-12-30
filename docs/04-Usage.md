@@ -171,6 +171,7 @@ bash run_Snakebite-Holoruminant-MetaG.sh assemble
 Usage (individual tools):
 
 ```
+bash run_Snakebite-Holoruminant-MetaG.sh assemble__binette
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__concoct
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__drep
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__magscot
@@ -178,7 +179,12 @@ bash run_Snakebite-Holoruminant-MetaG.sh assemble__maxbin2
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__megahit
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__metabat2
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__metaspades
+bash run_Snakebite-Holoruminant-MetaG.sh assemble__semibin2
 ```
+
+`assemble__semibin2` and `assemble__binette` also run if the settings don't choose them, so you can compare the tools. The module itself
+leaves out the bins of SemiBin2 with `assemble: semibin2: run: "False"` in `params.yaml`, and takes those of Binette only with
+`refiner: "binette"` in `config.yaml`.
 
 Back to [Table of contents](#toc)
 
@@ -199,6 +205,7 @@ Usage for individual tools:
 
 ```
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__camper
+bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__coverm
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__diamond
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__eggnog
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__eggnog7

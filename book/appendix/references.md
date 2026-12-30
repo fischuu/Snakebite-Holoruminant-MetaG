@@ -52,6 +52,8 @@ Li D, Liu CM, Luo R, Sadakane K, Lam TW (2015). MEGAHIT: an ultra-fast single-no
 
 Liao Y, Smyth GK, Shi W (2014). featureCounts: an efficient general purpose program for assigning sequence reads to genomic features. *Bioinformatics*. <https://doi.org/10.1093/bioinformatics/btt656>
 
+Mainguy J, Hoede C (2024). Binette: a fast and accurate bin refinement tool to construct high quality Metagenome Assembled Genomes. *Journal of Open Source Software*. <https://doi.org/10.21105/joss.06782>
+
 McGivern BB, et al. (2024). Microbial polyphenol metabolism is part of the thawing permafrost carbon cycle. *Nature Microbiology*. <https://doi.org/10.1038/s41564-024-01691-0>
 
 Mölder F, et al. (2021). Sustainable data analysis with Snakemake. *F1000Research*. <https://doi.org/10.12688/f1000research.29032.2>
@@ -61,6 +63,8 @@ Nurk S, Meleshko D, Korobeynikov A, Pevzner PA (2017). metaSPAdes: a new versati
 Olm MR, Brown CT, Brooks B, Banfield JF (2017). dRep: a tool for fast and accurate genomic comparisons that enables improved genome recovery from metagenomes through de-replication. *The ISME Journal*. <https://doi.org/10.1038/ismej.2017.126>
 
 Ondov BD, Bergman NH, Phillippy AM (2011). Interactive metagenomic visualization in a Web browser. *BMC Bioinformatics*. <https://doi.org/10.1186/1471-2105-12-385>
+
+Pan S, Zhao XM, Coelho LP (2023). SemiBin2: self-supervised contrastive learning leads to better MAGs for short- and long-read sequencing. *Bioinformatics*. <https://doi.org/10.1093/bioinformatics/btad209>
 
 Parks DH, et al. (2022). GTDB: an ongoing census of bacterial and archaeal diversity through a phylogenetically consistent, rank normalized and complete genome-based taxonomy. *Nucleic Acids Research*. <https://doi.org/10.1093/nar/gkab776>
 

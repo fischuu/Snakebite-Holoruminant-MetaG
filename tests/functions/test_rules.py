@@ -206,6 +206,25 @@ class Assemble(unittest.TestCase):
         self.assertEqual(self.functions(ALIGN_EXT="bam").assembly_bams(wildcards(assembly_id="a1"))[1], Path("map/a1.s1.L2.mapped.bam"))
 
 
+    def test_semibin2_settings(self):
+        settings = {"semibin2": {"run": "True", "min_contig_len": 1500, "environment": "", "extra": "--random-seed 1"}}
+        # without run, as switching it may not make SemiBin2 run again
+        self.assertEqual(self.functions().semibin2_settings(settings), {"min_contig_len": 1500, "environment": "", "extra": "--random-seed 1"})
+
+    def test_the_table_of_bins_for_the_refiner(self):
+        f = self.functions(switch=rules("helpers/__functions__.smk").switch)
+        for run, table in (("False", "three"), (False, "three"), ("True", "four"), (True, "four"), ("yes", "four")):
+            self.assertEqual(f.refiner_bin_table({"semibin2": {"run": run}}, "three", "four"), table, run)
+        with self.assertRaisesRegex(ValueError, "assemble: semibin2: run is \"maybe\""):
+            f.refiner_bin_table({"semibin2": {"run": "maybe"}}, "three", "four")
+
+    def test_refiner_folder(self):
+        folders = {"magscot": Path("m"), "binette": Path("b")}
+        self.assertEqual([self.functions().refiner_folder(name, folders) for name in folders], [Path("m"), Path("b")])
+        for wrong in ("MAGScoT", "binnete", ""):
+            with self.assertRaisesRegex(ValueError, f'refiner is "{wrong}" in config.yaml. It has to be magscot or binette.'):
+                self.functions().refiner_folder(wrong, folders)
+
     def test_drep_quality(self):
         f, table = self.functions(), Path("drep/checkm2_bins.csv")
         before = {"completeness": 50, "contamination": 50, "P_ani": 0.9, "S_ani": 0.95, "nc": 0.1, "extra": " "}
@@ -228,12 +247,32 @@ class OtherModules(unittest.TestCase):
     def coverm(self, **settings):
         mode = {"methods": ["count", "tpm"], "proper_pairs_only": False, "min_read_percent_identity": 0, "min_read_aligned_percent": 0, **settings}
         return rules("quantify/__functions__.smk", COVERM=Path("coverm"), SAMPLE_LIBRARY=[["s1", "L1"], ["s2", "L1"]],
-                     params={"quantify": {"coverm": {"genome": mode, "contig": mode}}})
+                     params={"quantify": {"coverm": {"genome": mode, "contig": mode}},
+                             "contig_annotate": {"coverm": {**mode, "methods": ["length"]}}})
 
     def test_coverm_tables(self):
         # one table per library, which has all methods
         self.assertEqual(self.coverm().coverm_library_tables("genome"), [Path("coverm/genome/s1.L1.tsv"), Path("coverm/genome/s2.L1.tsv")])
         self.assertEqual(self.coverm().coverm_library_tables("contig")[1], Path("coverm/contig/s2.L1.tsv"))
+
+    def test_coverm_settings(self):
+        f = self.coverm(min_read_percent_identity=95)
+        self.assertEqual(f.coverm_settings("genome"), (f.params["quantify"]["coverm"]["genome"], "quantify: coverm: genome"))
+        self.assertEqual(f.coverm_settings("assembly"), (f.params["contig_annotate"]["coverm"], "contig_annotate: coverm"))
+        # the assemblies have settings of their own, and a message names them
+        self.assertEqual(f.coverm_methods("assembly"), ["length"])
+        f.params["contig_annotate"]["coverm"].update(methods=[], proper_pairs_only="yes")
+        with self.assertRaisesRegex(ValueError, "^contig_annotate: coverm: methods in the params file is empty"):
+            f.coverm_methods("assembly")
+        with self.assertRaisesRegex(ValueError, "^contig_annotate: coverm: proper_pairs_only in the params file is 'yes'"):
+            f.coverm_filters("assembly")
+
+    def test_coverm_assembly_tables(self):
+        # only the libraries that belong to the assembly
+        belongs = {"coasm": [("s1", "L1"), ("s2", "L1")], "s1": [("s1", "L1")]}
+        f = rules("contig_annotate/__functions__.smk", CONTIG_COVERM=Path("coverm"), libraries_of_assembly=belongs.get)
+        self.assertEqual(f.coverm_assembly_tables(wildcards(assembly_id="coasm")), [Path("coverm/coasm/s1.L1.tsv"), Path("coverm/coasm/s2.L1.tsv")])
+        self.assertEqual(f.coverm_assembly_tables(wildcards(assembly_id="s1")), [Path("coverm/s1/s1.L1.tsv")])
 
     def test_coverm_methods(self):
         self.assertEqual(self.coverm().coverm_methods("genome"), ["count", "tpm"])

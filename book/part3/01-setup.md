@@ -172,6 +172,14 @@ assembler: "metaspades"
 
 Note that 4CAC, in the module `eukaryote`, needs the assembly graph of metaSPAdes and doesn't run with the other choices.
 
+### The refiner
+
+```
+refiner: "magscot"
+```
+
+The binners each make their own set of bins, and the refiner makes one set out of all of them. `magscot` scores the bins by marker genes. `binette` judges them with CheckM2, and needs its database. Another name stops the start. @sec-module-assemble compares the two. If you change it in a project that has its MAGs already, dRep and everything after it run again.
+
 ### Limits and resource sets
 
 `metaspades_slots: 10` is the limit mentioned above.

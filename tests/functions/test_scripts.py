@@ -85,6 +85,18 @@ class BinnedContigs(Scripts):
                          [("000001", "a1", "contig_00000002", "a1:bin_000001@contig_00000002"),
                           ("000002", "a1", "contig_00000003", "a1:bin_000002@contig_00000003")])
 
+    BINETTE = "a1:bin_NA@contig_00000002\tbinette_bin1\na1:bin_NA@contig_00000003\tbinette_bin12\n"
+
+    def test_the_tables_of_both_refiners(self):
+        both = [{"binnew": "x", "contig": "c"}]
+        self.assertEqual(self.s.refined_contigs(["binnew\tcontig\n", "x\tc\n"]), both)
+        self.assertEqual(self.s.refined_contigs(["c\tx\n"]), both)
+        self.assertEqual(self.s.refined_contigs([]), [])
+        self.assertEqual([self.s.bin_number(name) for name in ("results/a1/magscot_cleanbin_000001", "binette_bin1", "binette_bin12")],
+                         ["000001", "000001", "000012"])
+        rows = self.s.read_refined_bins(self.file("refined", self.BINETTE))
+        self.assertEqual([r["seqname"] for r in rows], ["a1:bin_000001@contig_00000002", "a1:bin_000012@contig_00000003"])
+
     def test_table(self):
         self.s.write_table(self.folder / "t.tsv", [{"a": 1, "b": "x"}])
         self.assertEqual((self.folder / "t.tsv").read_text(), "a\tb\n1\tx\n")

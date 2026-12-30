@@ -45,7 +45,7 @@ It runs in two places, always in meta mode:
 
 | Rule | On | Why |
 |------|----|-----|
-| `assemble__magscot__prodigal` | Contigs of each assembly | For finding marker genes |
+| `assemble__magscot__prodigal` | Contigs of each assembly | For finding marker genes, and for Binette |
 | `contig_annotate__prodigal__run` | Contigs of each assembly | For annotation and counting |
 
 The first uses `parallel`, as Prodigal only has a single thread, and it needs just the proteins. The second writes proteins and positions, and it runs on a single thread. So the same genes are predicted twice, for these different purposes.

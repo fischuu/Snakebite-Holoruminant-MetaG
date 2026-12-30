@@ -49,7 +49,7 @@ TOOLS = [
     ("HMMER", "hmmer", "assemble", "`assemble`, `contig_annotate`"),
     ("dRep", "drep", "assemble", "`assemble`"),
     ("CheckM", "checkm-genome", "assemble", "Inside dRep"),
-    ("CoverM", "coverm", "quantify", "`quantify`"),
+    ("CoverM", "coverm", "quantify", "`quantify`, `contig_annotate`"),
     ("featureCounts (Subread)", "subread", "subread", "`contig_annotate`"),
     ("QUAST", "quast", "mag_annotate", "`mag_annotate`"),
     ("CheckM2", "checkm2", "checkm2", "`mag_annotate`"),
@@ -61,6 +61,9 @@ TOOLS = [
     ("eggNOG-mapper", "eggnog-mapper", "eggnog", "`mag_annotate__eggnog__run`"),
     ("eggNOG-mapper", "eggnog-mapper", "mag_annotate", "`contig_annotate`"),
     ("Proteinortho", "proteinortho", "mag_annotate", "`mag_annotate`"),
+    ("SemiBin2", "semibin", "semibin2", "`assemble`"),
+    ("Binette", "binette", "binette", "`assemble`, with `refiner: binette`"),
+    ("CheckM2", "checkm2", "binette", "Inside Binette"),
     ("Tiara", "tiara", "tiara", "`eukaryote`"),
     ("REMAG", "remag", "remag", "`eukaryote`"),
 ]

@@ -4,7 +4,7 @@ This part runs the pipeline on real data, and it shows what comes out and how to
 
 ::: {.callout-note}
 ## Where the output in this part comes from
-All the output here is real. It comes from the pipeline's own rules, with the real tools in their containers, on **1 million read pairs per sample**. That's about a sixtieth of the data, on a computer with only Docker and 8 GB of memory. It's enough to see every file and to read every table, but the biology is thin, as you'll see. The numbers of MaxBin2, Nonpareil and all that follows from the genome catalogue come from before version 0.4.74, whose fixes change them. This part will get them from a new run.
+All the output here is real. It comes from the pipeline's own rules, with the real tools in their containers, on **1 million read pairs per sample**. That's about a sixtieth of the data, on a computer with only Docker and 8 GB of memory. It's enough to see every file and to read every table, but the biology is thin, as you'll see. The numbers of MaxBin2, Nonpareil and all that follows from the genome catalogue come from before version 0.4.74, whose fixes change them. This part will get them from a new run. It's also from the time before SemiBin2, so there are three binners here.
 
 Most tools ran there with the pipeline's own rules, also metaSPAdes in a copy of the project. Three of them used a smaller database than a real run does, and the text says so each time: Kraken2 with the Standard-8 database, Bakta with its light database, and sylph with a database of only the run's own genome. FastQC ran on a native Java, as emulation made it too slow. @sec-tutorial-waiting lists what still needs the complete run on a cluster, and those sections will be added from it.
 :::

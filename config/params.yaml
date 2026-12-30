@@ -36,6 +36,16 @@ assemble:
     min_contig_len: 1500 # (make is short for complex, 500)
   maxbin:
     min_contig_len: 1500 # (make is short for complex, 500)
+  semibin2:
+    # "True": SemiBin2 is the fourth binner, and the refiner chooses among the bins of all four. "False": three binners, as
+    # before 0.10. Set this in a project that has its bins already and should keep them
+    run: "True"
+    min_contig_len: 1500 # (make is short for complex, 500)
+    # SemiBin2 trains a model on each assembly. For assemblies of one library, it can take one of its own models instead,
+    # which is much quicker: human_gut, dog_gut, ocean, soil, cat_gut, human_oral, mouse_gut, pig_gut, built_environment,
+    # wastewater, chicken_caecum or global. There is none for the rumen. Co-assemblies always train their own
+    environment: ""
+    extra: "--random-seed 1" # Further options of SemiBin2. Without a seed, each run gives slightly different bins
   samtools:
     mem: 8G   # Take care that there is enough memory reserved for the bowtie map rule, the memory is per thread! Or reduce that value
     out_type: "cram"  # Change this to 'bam' in case the rule assemble__bowtie2__map throws an error that the cram header is too long
@@ -51,6 +61,11 @@ assemble:
     # --genomeInfo, so the catalogue is chosen with the tool that judges the MAGs in mag_annotate. checkm2 changes which
     # genomes get into the catalogue, and is what we recommend for a new project
     quality: "checkm1"
+  binette:  # Only used with refiner: "binette" in config.yaml. The values are Binette's own defaults
+    min_completeness: 40     # Bins below this (CheckM2, in percent) are dropped
+    max_contamination: 10    # Bins above this (CheckM2, in percent) are dropped
+    contamination_weight: 2  # The score of a bin is completeness - weight * contamination
+    extra: ""                # Further options, e.g. "--low_mem" if DIAMOND needs too much memory
   magscot:
     extra: "--n_iter=1" # Rounds of bin merging. MAGScoT's own default is 2
     threshold : "0.5" # Scoring minimum completeness threshold [default=0.5]"
@@ -92,6 +107,13 @@ mag_annotate:
     diversity: "high"
     
 contig_annotate:
+  coverm:
+    # As quantify: coverm: contig, but for the contigs of every assembly instead of those of the MAG catalogue. One table
+    # per assembly and method: results/contig_annotate/coverm/<assembly>.<method>.tsv
+    methods:  ["count", "covered_bases", "length", "tpm"]  # https://github.com/wwood/CoverM#calculation-methods
+    proper_pairs_only: true
+    min_read_percent_identity: 0  # percent of the aligned bases that match. 0: no limit
+    min_read_aligned_percent: 0  # percent of a read that is aligned. 0: no limit
   diamond:
     names: {}             # As read_annotate: diamond: names, for the databases under diamond_contig_protein
   prodigal:

@@ -4,7 +4,7 @@ _BIN_FILES = DREP / "separated_bins"
 rule assemble__drep__split_bins:
     """Write every refined bin of all assemblies to its own FASTA, the way dRep takes its genomes"""
     input:
-        expand(MAGSCOT / "{assembly_id}.fa.gz", assembly_id=ASSEMBLIES),
+        expand(REFINED_BINS, assembly_id=ASSEMBLIES),
     output:
         directory(_BIN_FILES),
     log:

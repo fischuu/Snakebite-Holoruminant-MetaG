@@ -62,6 +62,8 @@ du -sh reads
 import yaml
 p = yaml.safe_load(open("config/params.yaml"))
 p["assemble"]["magscot"]["threshold"] = "0.2"
+# The stored results are those of three binners, and training SemiBin2 takes hours under emulation
+p["assemble"]["semibin2"]["run"] = "False"
 p["assemble"]["drep"]["extra"] = "--ignoreGenomeQuality"
 yaml.safe_dump(p, open("config/params.yaml", "w"), sort_keys=False)
 PY

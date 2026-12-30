@@ -48,6 +48,8 @@ samtools view -1 -F 4 -T {input.catalogue} {input.alignment} \
 
 `-m` takes several methods, and CoverM computes them in one reading of the alignment. So there is one job per library, whose table has one column per method, and `workflow/scripts/coverm_wide_table.R` then makes one table per method with the libraries as columns. The default methods are `count`, `covered_bases`, `length` and `tpm`. Two methods can't be combined with others, `coverage_histogram` and `metabat`, and the pipeline refuses them.
 
+The module `contig_annotate` uses `coverm contig` in the same way on the assemblies, so that contigs without a MAG are counted too (@sec-module-contig-annotate).
+
 **Which reads count.** Without further options, CoverM counts every alignment that it is given. `--min-read-percent-identity` and `--min-read-aligned-percent` leave out reads that match poorly, and `--proper-pairs-only` reads whose mate doesn't map as expected. The pipeline has settings for all three (@sec-module-quantify), and their defaults leave the first two off.
 
 **Note that `min_covered_fraction` is 0 here**, so even a genome with a single read gets a value. You'll want to filter these yourself, using `covered_bases` divided by `length`.

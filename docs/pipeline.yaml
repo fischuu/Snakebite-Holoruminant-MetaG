@@ -21,7 +21,7 @@ about:
 highlights:
   From the reads: which organisms and functions are in the sample, with ten tools that can run one by one.
   From the contigs: assembly with metaSPAdes or MEGAHIT, for one sample or several together, then genes and their functions. You can also bring your own assemblies, for example from long reads.
-  From the genomes: three binners, refined by MAGScoT and dereplicated by dRep, then quality, taxonomy and annotation of each genome.
+  From the genomes: four binners, refined by MAGScoT or Binette and dereplicated by dRep, then quality, taxonomy and annotation of each genome.
 not_for:
   - Long reads alone. Assemble them elsewhere, and bring the assemblies.
   - Amplicons such as 16S. All steps expect shotgun reads.
@@ -85,7 +85,7 @@ modules:
         is: Whether the sequencing was deep enough for the diversity of the sample
   assemble:
     question: Which genomes can be put together?
-    does: Assembles each sample, or samples that you group. Three binners sort the contigs into genomes, MAGScoT picks the best bins, and dRep keeps one of each genome.
+    does: Assembles each sample, or samples that you group. Four binners sort the contigs into genomes, MAGScoT or Binette picks the best bins, and dRep keeps one of each genome.
     results:
       - path: results/assemble/drep/dereplicated_genomes/
         is: One FASTA file for each genome, the catalogue for all that follows
@@ -120,13 +120,15 @@ modules:
         is: All genes with their annotation
   contig_annotate:
     question: Which genes are on the contigs, also on those that no genome got?
-    does: Predicts the genes of all contigs, compares them with databases of functions, and counts the reads on each gene.
+    does: Predicts the genes of all contigs, compares them with databases of functions, and counts the reads on each gene and each contig.
     results:
       - path: results/contig_annotate/eggnog/<assembly>/eggnog_output.emapper.annotations
         is: The functions of the genes
         first: true
       - path: results/contig_annotate/featurecounts/<assembly>/
         is: Reads on each gene, one file for each library
+      - path: results/contig_annotate/coverm/<assembly>.<method>.tsv
+        is: Reads and coverage of each contig, one column for each library
       - path: results/contig_annotate/prodigal/<assembly>/<assembly>.prodigal.fa
         is: The proteins
   eukaryote:

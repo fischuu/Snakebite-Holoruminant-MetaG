@@ -657,12 +657,55 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`assemble`**
 
-Assemble, bin (CONCOCT/MaxBin2/MetaBAT2), combine bins with MAGScoT and dereplicate with dRep
+Assemble, bin (CONCOCT/MaxBin2/MetaBAT2, and SemiBin2 unless it is switched off), refine the bins with MAGScoT or Binette (refiner in config.yaml), and dereplicate with dRep
 
 Target rule: it runs nothing itself and only asks for these files.
 
 - input: `MAG_CATALOGUE`
 - input: `PIPELINE_REPORT / "assemble.pdf"`
+
+### `assemble/binette.smk`
+
+**`assemble__binette__run`**
+
+Refine the bins of one assembly with Binette, which combines overlapping bins and keeps the best by CheckM2 An assembly without bins is no reason to stop the pipeline: the rule then goes on with empty tables, and a WARNING in the log.
+
+- input: `contigs=CONTIGS`
+- input: `contigs_to_bin=refiner_bin_table(params["assemble"], _MAGSCOT_RUN / "contigs_to_bin.tsv", _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv")`
+- input: `proteins=_MAGSCOT_RUN / "prodigal.faa"`
+- input: `reference_data=features["databases"]["checkm2"]`
+- output: `contigs_to_bin=_BINETTE_RUN / "final_contig_to_bin.tsv"`
+- output: `quality=_BINETTE_RUN / "final_bins_quality_reports.tsv"`
+- output: `input_quality=directory(_BINETTE_RUN / "input_bins_quality_reports")`
+- log: `_BINETTE_RUN / "binette.log"`
+- benchmark: `_BINETTE_RUN / "benchmark_run.tsv"`
+- params: `settings=params["assemble"]["binette"]`
+- params: `folder=lambda w: BINETTE / w.assembly_id`
+- container: `binette` (see `config/.docker.yml`)
+- escalation: medium_nvme, large_nvme
+
+**`assemble__binette__label_contigs`**
+
+Write the refined bin into the contig ids, keeping only the contigs that are in a bin
+
+- input: `contigs=CONTIGS`
+- input: `refined=_BINETTE_RUN / "final_contig_to_bin.tsv"`
+- output: `table=_BINETTE_RUN / "binette.reformat.tsv"`
+- output: `binned_contigs=BINETTE / "{assembly_id}.fa.gz"`
+- log: `_BINETTE_RUN / "binette.rename.log"`
+- benchmark: `_BINETTE_RUN / "benchmark_rename.tsv"`
+- params: `script_folder=SCRIPT_FOLDER`
+- params: `compression=COMPRESSION`
+- container: `assemble` (see `config/.docker.yml`)
+- escalation: small, medium
+
+**`assemble__binette`**
+
+Run Binette for every assembly
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `expand(BINETTE / "{assembly_id}.fa.gz", assembly_id=ASSEMBLIES)`
 
 ### `assemble/binners/concoct.smk`
 
@@ -736,6 +779,29 @@ Target rule: it runs nothing itself and only asks for these files.
 
 - input: `expand(METABAT2 / "{assembly_id}", assembly_id=ASSEMBLIES)`
 
+### `assemble/binners/semibin2.smk`
+
+**`assemble__semibin2__run`**
+
+Bin the contigs of one assembly with SemiBin2, which learns from the assembly itself what belongs together MAGScoT and Binette only take these bins with assemble: semibin2: run: "True" in the params file, see refiner_bin_table.
+
+- input: `contigs=CONTIGS`
+- input: `bams=assembly_bams`
+- output: `directory(SEMIBIN2 / "{assembly_id}")`
+- log: `SEMIBIN2 / "{assembly_id}.log"`
+- benchmark: `SEMIBIN2 / "benchmark/{assembly_id}.tsv"`
+- params: `settings=semibin2_settings(params["assemble"])`
+- container: `semibin2` (see `config/.docker.yml`)
+- escalation: large, longrun, highmem_longrun
+
+**`assemble__semibin2`**
+
+Run SemiBin2 for every assembly
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `expand(SEMIBIN2 / "{assembly_id}", assembly_id=ASSEMBLIES)`
+
 ### `assemble/bowtie2.smk`
 
 **`assemble__bowtie2__build__run`**
@@ -778,7 +844,7 @@ Map one library against one assembly and sort it into the configured format
 
 **`assemble__bowtie2__bam`**
 
-The mapped reads of one library on one assembly as BAM, for the binners, which don't read CRAM CONCOCT and MetaBAT2 each made this file for themselves before, with the same command. It is removed when both are done. featureCounts has its own (contig_annotate__cram_to_bam), as it also counts the reads that didn't map.
+The mapped reads of one library on one assembly as BAM, for the binners, which don't read CRAM CONCOCT and MetaBAT2 each made this file for themselves before, with the same command. It is removed when all binners that read it are done. featureCounts has its own (contig_annotate__cram_to_bam), as it also counts the reads that didn't map.
 
 - input: `ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.{ALIGN_EXT}"`
 - output: `temp(ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.mapped.bam")`
@@ -801,7 +867,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 Write every refined bin of all assemblies to its own FASTA, the way dRep takes its genomes
 
-- input: `expand(MAGSCOT / "{assembly_id}.fa.gz", assembly_id=ASSEMBLIES)`
+- input: `expand(REFINED_BINS, assembly_id=ASSEMBLIES)`
 - output: `directory(_BIN_FILES)`
 - log: `DREP / "separate_bins.log"`
 - benchmark: `DREP / "benchmark/separate_bins.tsv"`
@@ -904,7 +970,7 @@ Write the marker gene hits in MAGScoT's format: protein, marker, e-value
 
 **`assemble__magscot__merge_contig_to_bin`**
 
-List the contigs of every bin of the three binners: bin, contig, binner
+List the contigs of every bin of CONCOCT, MaxBin2 and MetaBAT2: bin, contig, binner
 
 - input: `concoct=CONCOCT / "{assembly_id}"`
 - input: `maxbin2=MAXBIN2 / "{assembly_id}"`
@@ -915,11 +981,23 @@ List the contigs of every bin of the three binners: bin, contig, binner
 - container: `assemble` (see `config/.docker.yml`)
 - escalation: small, medium
 
+**`assemble__magscot__add_semibin2`**
+
+Add the bins of SemiBin2 to the table of the other binners: bin, contig, binner It is a rule of its own so that the table of the three binners, and with it MAGScoT, stays as it is in a project without SemiBin2, and Snakemake runs nothing again there.
+
+- input: `contigs_to_bin=_MAGSCOT_RUN / "contigs_to_bin.tsv"`
+- input: `semibin2=SEMIBIN2 / "{assembly_id}"`
+- output: `_MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv"`
+- log: `_MAGSCOT_RUN / "contigs_to_bin.semibin2.log"`
+- benchmark: `_MAGSCOT_RUN / "benchmark_add_semibin2.tsv"`
+- container: `assemble` (see `config/.docker.yml`)
+- escalation: small, medium
+
 **`assemble__magscot__run`**
 
 Score and refine the bins of one assembly with MAGScoT A poor assembly can leave MAGScoT with nothing to refine. That is no reason to stop the pipeline, so the rule then goes on with empty tables, and a WARNING in the log says which case it was: no bin of any binner, no marker gene in the assembly, fewer contigs in bins than bins, bins of one binner only (MAGScoT then only scores them), or no bin with a score at the threshold. MAGScoT ends normally in all of them. If it ends with an error, something else is wrong, and the rule fails.
 
-- input: `contigs_to_bin=_MAGSCOT_RUN / "contigs_to_bin.tsv"`
+- input: `contigs_to_bin=refiner_bin_table(params["assemble"], _MAGSCOT_RUN / "contigs_to_bin.tsv", _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv")`
 - input: `markers=_MAGSCOT_RUN / "hmm.tblout"`
 - output: `_MAGSCOT_RUN / "magscot.gtdb_rel207_ar53.out"`
 - output: `_MAGSCOT_RUN / "magscot.gtdb_rel207_bac120.out"`
@@ -1224,7 +1302,7 @@ Annotate the MAG catalogue with Bakta: all dereplicated genomes as one FASTA Bak
 
 Run Bakta over the binned contigs of one assembly, so the bins before dereplication An assembly can have no bin after MAGScoT, and Bakta stops with an error when it gets no contigs. That's no reason to stop the pipeline, so the rule then writes a table with only a header, and an empty protein file. Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta__run.
 
-- input: `contigs=MAGSCOT / "{assembly_id}.fa.gz"`
+- input: `contigs=REFINED_BINS`
 - output: `tsv=BAKTAMAG / "bakta_{assembly_id}.tsv"`
 - output: `faa=BAKTAMAG / "bakta_{assembly_id}.faa"`
 - log: `BAKTAMAG / "bakta_{assembly_id}.run.log"`
@@ -1362,7 +1440,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 Annotate the binned contigs of one assembly with DRAM DRAM drops contigs under 2500 bp, and stops with an error if none is left, as for an assembly without bins. That's no reason to stop the pipeline, so the rules then go on with empty tables.
 
-- input: `contigs=MAGSCOT / "{assembly_id}.fa.gz"`
+- input: `contigs=REFINED_BINS`
 - input: `reference_data=features["databases"]["dram"]`
 - output: `_DRAM_ASSEMBLY_TABLES / "annotations.tsv"`
 - output: `_DRAM_ASSEMBLY_TABLES / "trnas.tsv"`
@@ -1569,13 +1647,14 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`contig_annotate`**
 
-Predict the genes of every assembly, annotate them, and count the reads in them
+Predict the genes of every assembly, annotate them, and count the reads in the genes and on the contigs
 
 Target rule: it runs nothing itself and only asks for these files.
 
 - input: `rules.contig_annotate__camper.input`
 - input: `[CONTIG_EGGNOG / f"{assembly_id}/eggnog_output.emapper.annotations" for assembly_id in ASSEMBLIES]`
 - input: `lambda wildcards: [CONTIG_FEATURECOUNTS / f"{assembly_id}/{assembly_id}_{sample_id}.{library_id}.prodigal_fc.txt" for assembly_id, sample_id, library_id in ASSEMBLY_LIBRARIES]`
+- input: `rules.contig_annotate__coverm.input`
 - input: `rules.contig_annotate__diamond.input`
 - input: `rules.contig_annotate__hmmer.input`
 - input: `rules.contig_annotate__eggnog7.input`
@@ -1614,6 +1693,42 @@ Run CAMPER on the proteins of every assembly
 Target rule: it runs nothing itself and only asks for these files.
 
 - input: `[CONTIG_CAMPER / f"{assembly_id}" / "annotations.tsv" for assembly_id in ASSEMBLIES]`
+
+### `contig_annotate/coverm.smk`
+
+**`contig_annotate__coverm__run`**
+
+CoverM values of the contigs of one assembly in one library: one table with a column per method As quantify__coverm__contig__run, which does it for the contigs of the MAG catalogue. featureCounts counts the reads in the genes of the same assembly.
+
+- input: `ASSEMBLY_MAPPING / f"{{assembly_id}}.{LIBRARY}.{ALIGN_EXT}"`
+- output: `CONTIG_COVERM / "{assembly_id}" / f"{LIBRARY}.tsv"`
+- log: `CONTIG_COVERM / "{assembly_id}" / f"{LIBRARY}.log"`
+- benchmark: `CONTIG_COVERM / "{assembly_id}" / "benchmark" / f"{LIBRARY}.tsv"`
+- params: `methods=coverm_methods("assembly")`
+- params: `filters=coverm_filters("assembly")`
+- container: `quantify` (see `config/.docker.yml`)
+- escalation: small, medium
+
+**`contig_annotate__coverm__aggregate`**
+
+The values of one method for one assembly: a row per contig, a column per library that belongs to the assembly
+
+- input: `coverm_assembly_tables`
+- output: `CONTIG_COVERM / "{assembly_id}.{method}.tsv"`
+- log: `CONTIG_COVERM / "{assembly_id}.{method}.log"`
+- benchmark: `CONTIG_COVERM / "benchmark/{assembly_id}.{method}.tsv"`
+- params: `script_folder=SCRIPT_FOLDER`
+- params: `methods=",".join(coverm_methods("assembly"))`
+- container: `quantify` (see `config/.docker.yml`)
+- escalation: small, medium
+
+**`contig_annotate__coverm`**
+
+Quantify the contigs of every assembly with CoverM, for every configured method
+
+Target rule: it runs nothing itself and only asks for these files.
+
+- input: `expand(CONTIG_COVERM / "{assembly_id}.{method}.tsv", assembly_id=ASSEMBLIES, method=coverm_methods("assembly"))`
 
 ### `contig_annotate/diamond.smk`
 
@@ -2380,4 +2495,4 @@ samtools flagstats of a CRAM
 
 ---
 
-This reference lists 182 rules.
+This reference lists 191 rules.

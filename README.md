@@ -82,7 +82,9 @@ Assembly and binning:
 - [`CONCOCT`](https://github.com/BinPro/CONCOCT)
 - [`MaxBin2`](http://downloads.jbei.org/data/microbial_communities/MaxBin/MaxBin.html)
 - [`MetaBat2`](https://bitbucket.org/berkeleylab/metabat)
+- [`SemiBin2`](https://github.com/BigDataBiology/SemiBin)
 - [`MAGScoT`](https://github.com/ikmb/MAGScoT)
+- [`Binette`](https://github.com/genotoul-bioinfo/Binette)
 - [`dRep`](https://github.com/MrOlm/drep)
 
 MAG and contig annotation:
