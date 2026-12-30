@@ -16,7 +16,7 @@ topics: [community, function, genomes]  # What comes out. One or more of: data q
 after: []  # Pipelines whose finished project this one needs, by the name of their repository
 
 about:
-  - MetaG looks at a metagenome in three ways, and you can stop after any of them. It is also the reference for the format of all Snakebite pipelines.
+  - MetaG looks at a metagenome in three ways, and you can stop after any of them.
   - Host reads are removed first, one host genome after the other, so you can see how much each of them took.
 highlights:
   From the reads: which organisms and functions are in the sample, with ten tools that can run one by one.

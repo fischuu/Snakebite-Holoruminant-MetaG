@@ -1,4 +1,4 @@
-"""The functions behind the rules of the reports. This file is the same in all pipelines whose reports are per module, as in MetaG."""
+"""The functions behind the rules of the reports. This file is the same in all pipelines whose reports are per module."""
 import types
 import unittest
 from pathlib import Path

@@ -51,7 +51,7 @@ class Escalation(unittest.TestCase):
 
     def test_the_attempt_is_one_of_the_resources(self):
         if hasattr(self.f, "get_attempt"):
-            self.skipTest("The helpers are older than MetaG's: the rules take the attempt from get_attempt(), not from esc()")
+            self.skipTest("The helpers are older than the standard's: the rules take the attempt from get_attempt(), not from esc()")
         self.assertEqual(self.f.esc("attempt", "not__listed")(None, 2), 2)
 
     def test_the_configuration_itself_stays_as_it_is(self):
@@ -88,7 +88,7 @@ class Configuration(unittest.TestCase):
 
     def test_resource_sets_that_the_configuration_lacks(self):
         if not hasattr(self.f, "missing_resource_sets"):
-            self.skipTest("The helpers are older than MetaG's: a missing resource set stops the first job, not the start")
+            self.skipTest("The helpers are older than the standard's: a missing resource set stops the first job, not the start")
         escalation = {"a__b__run": ["tiny", "small"], "c__d__run": ["tiny"], "e__f__run": ["small", "huge"]}
         found = self.f.missing_resource_sets(escalation, SETS)
         self.assertRegex(found, r"doesn't have: huge \(for e__f__run\); tiny \(for a__b__run, c__d__run\)\. Add them")

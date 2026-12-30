@@ -44,8 +44,8 @@ in the first line of its docstring, or `known_bug = "what is wrong"` in R. Every
 ## Files that are the same in all pipelines
 
 `run.py`, `run.R`, `pipeline.py`, this file, and the tests of the shared functions: `test_shared.py`, `test_report_rules.py`,
-`test_result_checksums.py`, `test_demo.py` and `test_report_helpers.R`. Their original is in Snakebite-Holoruminant-MetaG. Change them there, and copy them to the
-other pipelines that have them.
+`test_result_checksums.py`, `test_demo.py` and `test_report_helpers.R`. They belong to the Snakebite standard, so a change goes to all
+pipelines that have them: `sync.py` in `Snakebite-standard` carries it.
 
 ## What these tests don't show
 
