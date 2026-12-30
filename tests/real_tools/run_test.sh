@@ -11,6 +11,6 @@ bash "$tools/prepare.sh" "$1" "$project" 1000000
 mkdir -p "$project"
 project="$(cd "$project" && pwd)"
 bash "$tools/run.sh" "$project" reference preprocess__fastp preprocess__bowtie2 preprocess__samtools \
-    read_annotate__nonpareil assemble quantify contig_annotate__prodigal contig_annotate__featurecounts \
+    read_annotate__nonpareil assemble quantify contig_annotate__prodigal contig_annotate__featurecounts contig_annotate__coverm \
     contig_annotate__hmmer contig_annotate__camper eukaryote__tiara --keep-going > "$project/test_run.log" 2>&1 || true
 "${PYTHON:-python3}" "$repo/tests/real_tools/check_results.py" "$project"

@@ -1,3 +1,11 @@
+def coverm_assembly_tables(wildcards):
+    """The CoverM tables of one assembly, one for each library that belongs to it. Each has all methods"""
+    return [
+        CONTIG_COVERM / wildcards.assembly_id / f"{sample_id}.{library_id}.tsv"
+        for sample_id, library_id in libraries_of_assembly(wildcards.assembly_id)
+    ]
+
+
 def eggnog_chunks(wildcards):
     """The numbers of the protein chunks of one assembly, in the order of the proteins
 

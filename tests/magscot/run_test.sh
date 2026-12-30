@@ -79,5 +79,11 @@ check "it is a merged bin" 1 "$(grep -c 'highest scoring bin is: MAGScoT_1_1' ru
 check "a second round without overlaps keeps the result of the first" "0 110 1" "$(run overlap.tsv --n_iter=2)"
 check "and there was a second round" 1 "$(grep -c 'Bin-Merging iteration:  2' run.log)"
 
+echo "== Four binners, as with SemiBin2"
+{ bin A concoct 1 60; bin B metabat2 1 50; bin C maxbin2 1 40; bin D semibin2 1 100; } > four.tsv
+check "the best bin comes from the fourth binner, and it wins" "0 100 1" "$(run four.tsv --n_iter=1)"
+{ bin A concoct 1 5; bin B metabat2 6 10; bin C maxbin2 1 90; bin D semibin2 11 110; } > four_overlap.tsv
+check "a bin of the fourth binner is merged with one of another" "0 110 1" "$(run four_overlap.tsv --n_iter=1)"
+
 if [ "$failures" -gt 0 ]; then echo "$failures check(s) failed"; cat run.log; exit 1; fi
 echo "All checks passed"

@@ -66,6 +66,8 @@ Most of the formats are shared between many tools, so it's enough to explain the
 | `bowtie2` | `fischuu/hrp_bowtie2:0.1` | Host removal and mapping to the catalogue |
 | `assemble` | `fischuu/hrp_assemble:0.2` | Assemblers, MaxBin2, MetaBAT2, MAGScoT, dRep, Prodigal, HMMER |
 | `concoct` | `fischuu/hrp_concoct:0.1` | CONCOCT |
+| `semibin2` | `quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0` | SemiBin2 |
+| `binette` | `quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0` | Binette, with CheckM2 and DIAMOND |
 | `quantify` | `fischuu/hrp_quantify:0.2` | CoverM |
 | `subread` | `fischuu/subread:2.0.1-0.1` | featureCounts |
 | `mag_annotate` | `fischuu/hrp_annotate:0.4` | QUAST, Bakta, PhyloPhlAn, Proteinortho, DIAMOND, nCycDB |
@@ -117,7 +119,7 @@ Each tool runs in a container, so its version is fixed by the image in `config/.
 | HMMER | 3.3.2 | `fischuu/hrp_assemble:0.2` | `assemble`, `contig_annotate` |
 | dRep | 3.4.3 | `fischuu/hrp_assemble:0.2` | `assemble` |
 | CheckM | 1.2.2 | `fischuu/hrp_assemble:0.2` | Inside dRep |
-| CoverM | 0.6.1 | `fischuu/hrp_quantify:0.2` | `quantify` |
+| CoverM | 0.6.1 | `fischuu/hrp_quantify:0.2` | `quantify`, `contig_annotate` |
 | featureCounts (Subread) | 2.0.1 | `fischuu/subread:2.0.1-0.1` | `contig_annotate` |
 | QUAST | 5.2.0 | `fischuu/hrp_annotate:0.4` | `mag_annotate` |
 | CheckM2 | 1.0.2 | `fischuu/hrp_checkm2:0.1` | `mag_annotate` |
@@ -129,6 +131,9 @@ Each tool runs in a container, so its version is fixed by the image in `config/.
 | eggNOG-mapper | 2.1.12 | `fischuu/hrp_eggnog:0.1` | `mag_annotate__eggnog__run` |
 | eggNOG-mapper | 2.1.12 | `fischuu/hrp_annotate:0.4` | `contig_annotate` |
 | Proteinortho | 6.3.1 | `fischuu/hrp_annotate:0.4` | `mag_annotate` |
+| SemiBin2 | 2.6.2 | `quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0` | `assemble`, if it is switched on |
+| Binette | 1.4.1 | `quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0` | `assemble`, with `refiner: binette` |
+| CheckM2 | 1.1.0 | `quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0` | Inside Binette |
 | Tiara | 1.0.3 | `quay.io/biocontainers/tiara:1.0.3` | `eukaryote` |
 | REMAG | 0.5.1 | `quay.io/biocontainers/remag:0.5.1--pyhdfd78af_0` | `eukaryote` |
 <!-- versions table: end -->

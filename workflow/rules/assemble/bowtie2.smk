@@ -87,8 +87,8 @@ rule assemble__bowtie2__map:
 rule assemble__bowtie2__bam:
     """The mapped reads of one library on one assembly as BAM, for the binners, which don't read CRAM
 
-    CONCOCT and MetaBAT2 each made this file for themselves before, with the same command. It is removed when both
-    are done. featureCounts has its own (contig_annotate__cram_to_bam), as it also counts the reads that didn't map.
+    CONCOCT and MetaBAT2 each made this file for themselves before, with the same command. It is removed when all
+    binners that read it are done. featureCounts has its own (contig_annotate__cram_to_bam), as it also counts the reads that didn't map.
     """
     input:
         ASSEMBLY_MAPPING / f"{_LIBRARY_ON_ASSEMBLY}.{ALIGN_EXT}",

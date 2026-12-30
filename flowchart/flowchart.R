@@ -40,6 +40,8 @@ graph <- grViz("
     ass_drep [label = 'DRep, v3.4.3']
     ass_checkm2 [label = 'CheckM2, v1.0.2 \n all bins, if quality: checkm2', style=dashed]
     ass_magscot [label = 'MAGScot, v???']
+    ass_binette [label = 'Binette, v1.4.1 \n if refiner: binette', style=dashed]
+    ass_semibin2 [label = 'SemiBin2, v2.6.2 \n if semibin2: run', style=dashed]
     ass_maxbin2 [label = 'MaxBin2, v2.2.7']
     ass_megahit [label = 'MEGAHIT, v1.2.9']
     ass_metabat2 [label = 'MetaBAT2, v2.15']
@@ -68,6 +70,7 @@ graph <- grViz("
     contig_annotate_hmmer [label = 'HMMER, v3.3.2 \n HydDB 20251126 (2022)']
     contig_annotate_diamond [label = 'Diamond, v.2.1.8 \n HydDB 20251126 (2022)']
     contig_annotate_feature [label = 'FeatureCounts, v2.0.1']
+    contig_annotate_coverm [label = 'CoverM, v0.6.1']
 
     # Define the contig_annotate_extra nodes
     contig_annotate_ncyc [label = 'NCycDB \n Jul2019']
@@ -120,6 +123,17 @@ graph <- grViz("
     ass_metabat2 -> ass_magscot
     ass_maxbin2 -> ass_magscot
     ass_magscot -> ass_drep
+    ass_assembly -> ass_semibin2 [style=dashed]
+    ass_bowtie2 -> ass_semibin2 [style=dashed]
+    ass_semibin2 -> ass_magscot [style=dashed]
+    ass_semibin2 -> ass_binette [style=dashed]
+    ass_concoct -> ass_binette [style=dashed]
+    ass_metabat2 -> ass_binette [style=dashed]
+    ass_maxbin2 -> ass_binette [style=dashed]
+    ass_binette -> ass_drep [style=dashed]
+    ass_binette -> annotate_baktamag [style=dashed]
+    ass_binette -> annotate_drammag [style=dashed]
+    ass_binette -> ass_checkm2 [style=dashed]
     ass_magscot -> ass_checkm2 [style=dashed]
     ass_checkm2 -> ass_drep [style=dashed]
     ass_assembly -> ass_magscot
@@ -162,6 +176,7 @@ graph <- grViz("
     contig_annotate_prodigal -> contig_annotate_diamond
     ass_assembly -> contig_annotate_bowtie
     contig_annotate_bowtie -> contig_annotate_feature
+    contig_annotate_bowtie -> contig_annotate_coverm
     
     # Define the edges for contig annotate extra
     contig_annotate_prodigal -> contig_annotate_ncyc
@@ -256,6 +271,17 @@ graph <- grViz("
         ass_concoct
         ass_metabat2
         ass_maxbin2
+        ass_semibin2
+      }
+
+      # Define a subgraph to group refiner nodes
+      subgraph cluster_refiner {
+        label = 'Refiner'
+        style = dashed
+        color = lightgray
+
+        ass_magscot
+        ass_binette
       }
     }
 
@@ -297,6 +323,7 @@ graph <- grViz("
           contig_annotate_eggnog7
           contig_annotate_bowtie
           contig_annotate_feature
+          contig_annotate_coverm
           contig_annotate_hmmer
           contig_annotate_diamond
         }

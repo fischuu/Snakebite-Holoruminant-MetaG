@@ -142,5 +142,95 @@ run_magscot wrong_table
 check "a table that MAGScoT doesn't accept stops the rule too" 1 "$([ $? -ne 0 ] && echo 1 || echo 0)"
 check "and the log says so" 1 "$(grep -c "MAGScoT didn't accept its input" $r/magscot.log)"
 
+# SemiBin2 stops with an error on an assembly with too few long contigs. The messages of the stand-in are those that
+# SemiBin2 2.6.2 printed for an empty assembly, one with three contigs, and one with short contigs only.
+cat > stubs/SemiBin2 <<'STUB'
+#!/usr/bin/env bash
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2 ;; --environment) echo "model of $2" ;; esac; shift; done
+case "$SEMIBIN2_DOES" in
+    empty) echo "ERROR: x.fa.gz is empty. Please check inputs."; exit 1 ;;
+    short) echo "ERROR: Input file x.fa.gz contains 9 contig(s), but all are shorter than 1500 basepair(s)."; exit 1 ;;
+    crash) echo "ERROR: something else"; exit 1 ;;
+    bins) mkdir -p "$out/output_bins"; printf '>a1:bin_NA@contig_00000001\nACGT\n' | gzip > "$out/output_bins/SemiBin_0.fa.gz"
+        chmod 600 "$out/output_bins/SemiBin_0.fa.gz" ;;
+esac
+STUB
+# Binette, which wants one table per binner, and writes a table with nothing but its header if no bin is good enough
+cat > stubs/binette <<'STUB'
+#!/usr/bin/env bash
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --contig2bin_tables) shift; while [[ "$1" != --* ]]; do echo "table $(basename "$1"): $(paste -sd ';' "$1")"; shift; done; continue ;;
+        --outdir) out=$2 ;;
+    esac
+    shift
+done
+[ "$BINETTE_DOES" != crash ] || { echo "ERROR"; exit 1; }
+mkdir -p "$out/input_bins_quality_reports" "$out/temporary_files"
+echo name > "$out/final_bins_quality_reports.tsv"
+: > "$out/final_contig_to_bin.tsv"
+[ "$BINETTE_DOES" = no_good_bin ] || printf 'a1:bin_NA@contig_00000001\tbinette_bin1\n' > "$out/final_contig_to_bin.tsv"
+STUB
+# This image has no pigz
+printf '#!/usr/bin/env bash\nexec gzip "$@"\n' > stubs/pigz
+chmod +x stubs/SemiBin2 stubs/binette stubs/pigz
+s2=results/assemble/semibin2
+b=results/assemble/binette/a1
+run_new() {  # <target> <rules>, with SemiBin2 switched on and Binette as the refiner
+    PATH="$PWD/stubs:$PATH" snakemake -s /pipeline/workflow/Snakefile --configfile config/config.yaml \
+        --config pipeline_folder=/pipeline/ refiner=binette --cores 1 --retries 0 "$1" --allowed-rules "${@:2}" > run.log 2>&1
+}
+prepare_binning() {
+    prepare_project a1
+    python3 - <<'PY'
+import re
+text = open("config/params.yaml").read()
+text, n = re.subn(r'(\n  semibin2:.*?run: )"?False"?', r'\1"True"', text, count=1, flags=re.S)
+assert n == 1, "the setting of SemiBin2 isn't where this test expects it"
+open("config/params.yaml", "w").write(text)
+PY
+    mkdir -p results/assemble/metaspades $r resources/databases/checkm2/CheckM2_database
+    printf '>a1:bin_NA@contig_00000001\nACGT\n' | gzip > results/assemble/metaspades/a1.fa.gz
+    touch resources/databases/checkm2/CheckM2_database/uniref100.KO.1.dmnd $r/prodigal.faa
+    for bam in results/assemble/bowtie2/a1.s_a1.L1.mapped.bam; do mkdir -p "$(dirname "$bam")" && touch "$bam"; done
+}
+
+echo "== SemiBin2: what counts as an assembly without bins"
+for case in empty short; do
+    prepare_binning
+    SEMIBIN2_DOES=$case run_new $s2/a1 assemble__semibin2__run
+    check "$case: the rule finishes" 0 $?
+    check "$case: the log says why, and there are no bins" "1 0" "$(grep -c '^WARNING: too few contigs' $s2/a1.log) $(find $s2/a1 -name '*.fa.gz' | wc -l | tr -d ' ')"
+done
+prepare_binning
+SEMIBIN2_DOES=crash run_new $s2/a1 assemble__semibin2__run
+check "another error stops the rule" 1 $?
+check "and its work folder is gone" 0 "$(find $s2 -name '*.work.*' | wc -l | tr -d ' ')"
+prepare_binning
+printf 'bin_1\ta1:bin_NA@contig_00000001\tconcoct\n' > $r/contigs_to_bin.tsv
+SEMIBIN2_DOES=bins run_new $r/contigs_to_bin.semibin2.tsv assemble__semibin2__run assemble__magscot__add_semibin2
+check "bins: both rules finish" 0 $?
+check "bins: others may read them too" "-rw-r--r--" "$(ls -l $s2/a1/SemiBin_0.fa.gz | cut -c1-10)"
+check "bins: they are added to the table of the other binners" "concoct semibin2" "$(cut -f 3 $r/contigs_to_bin.semibin2.tsv | paste -sd ' ' -)"
+
+echo "== Binette: what counts as an assembly without bins"
+run_binette() {  # <what the stand-in does> [the table of the bins]
+    prepare_binning
+    printf "${2-bin_1\\ta1:bin_NA@contig_00000001\\tsemibin2\\n}" > $r/contigs_to_bin.semibin2.tsv
+    BINETTE_DOES=$1 run_new results/assemble/binette/a1.fa.gz assemble__binette__run assemble__binette__label_contigs
+}
+run_binette bins
+check "bins: the rules finish" 0 $?
+check "bins: Binette gets the table of a single binner" 1 "$(grep -c $'^table semibin2.tsv: a1:bin_NA@contig_00000001\tbin_1$' $b/binette.log)"
+check "bins: the contig has the name of its bin" ">a1:bin_000001@contig_00000001" "$(zcat results/assemble/binette/a1.fa.gz | grep '>')"
+run_binette no_good_bin
+check "no good bin: the rules finish" 0 $?
+check "no good bin: the log says so, and no contig is left" "1 0" "$(grep -c '^WARNING: Binette found no bin that is good enough' $b/binette.log) $(zcat results/assemble/binette/a1.fa.gz | wc -c | tr -d ' ')"
+run_binette crash ""
+check "no bin of any binner: the rules finish without starting Binette" 0 $?
+check "no bin of any binner: the log says so" 1 "$(grep -c '^WARNING: no binner found a bin' $b/binette.log)"
+run_binette crash
+check "an error of Binette stops the rule" 1 $?
+
 if [ "$failures" -gt 0 ]; then echo "$failures check(s) failed"; tail -40 run.log; exit 1; fi
 echo "All checks passed"

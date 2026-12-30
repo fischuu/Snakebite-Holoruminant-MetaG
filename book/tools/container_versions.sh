@@ -6,7 +6,7 @@
 set -uo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 table="$repo/book/examples/container_versions.tsv"
-tools='fastqc|fastp|bowtie2|samtools|htslib|kraken2|krona|singlem|sylph|nonpareil|metaphlan|humann|phyloflash|diamond|megahit|spades|concoct|maxbin2|metabat2|prodigal|pyrodigal|hmmer|drep|quast|checkm2|checkm-genome|gtdbtk|dram|bakta|camper_dram|camper|eggnog-mapper|phylophlan|proteinortho|coverm|subread|tiara|remag|seqtk|pigz|parallel|r-base|python|fastani|skani|mash|pplacer|mmseqs2|trnascan-se|barrnap|bbmap|vsearch|blast|csvkit|rsync'
+tools='fastqc|fastp|bowtie2|samtools|htslib|kraken2|krona|singlem|sylph|nonpareil|metaphlan|humann|phyloflash|diamond|megahit|spades|concoct|maxbin2|metabat2|prodigal|pyrodigal|hmmer|drep|quast|checkm2|checkm-genome|gtdbtk|dram|bakta|camper_dram|camper|eggnog-mapper|phylophlan|proteinortho|coverm|subread|tiara|remag|semibin|binette|seqtk|pigz|parallel|r-base|python|fastani|skani|mash|pplacer|mmseqs2|trnascan-se|barrnap|bbmap|vsearch|blast|csvkit|rsync'
 
 remove=0
 if [ "${1:-}" = "--remove" ]; then

@@ -123,7 +123,7 @@ rule assemble__magscot__marker_table:
 
 
 rule assemble__magscot__merge_contig_to_bin:
-    """List the contigs of every bin of the three binners: bin, contig, binner"""
+    """List the contigs of every bin of CONCOCT, MaxBin2 and MetaBAT2: bin, contig, binner"""
     input:
         concoct=CONCOCT / "{assembly_id}",
         maxbin2=MAXBIN2 / "{assembly_id}",
@@ -164,6 +164,46 @@ rule assemble__magscot__merge_contig_to_bin:
         """
 
 
+rule assemble__magscot__add_semibin2:
+    """Add the bins of SemiBin2 to the table of the other binners: bin, contig, binner
+
+    It is a rule of its own so that the table of the three binners, and with it MAGScoT, stays as it is in a project
+    without SemiBin2, and Snakemake runs nothing again there.
+    """
+    input:
+        contigs_to_bin=_MAGSCOT_RUN / "contigs_to_bin.tsv",
+        semibin2=SEMIBIN2 / "{assembly_id}",
+    output:
+        _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv",
+    log:
+        _MAGSCOT_RUN / "contigs_to_bin.semibin2.log",
+    benchmark:
+        _MAGSCOT_RUN / "benchmark_add_semibin2.tsv"
+    container:
+        docker["assemble"]
+    threads: esc("cpus", "assemble__magscot__add_semibin2")
+    resources:
+        runtime=esc("runtime", "assemble__magscot__add_semibin2"),
+        mem_mb=esc("mem_mb", "assemble__magscot__add_semibin2"),
+        cpus_per_task=esc("cpus", "assemble__magscot__add_semibin2"),
+        slurm_partition=esc("partition", "assemble__magscot__add_semibin2"),
+        gres=lambda wc, attempt: f"{get_resources(wc, attempt, 'assemble__magscot__add_semibin2')['nvme']}",
+        attempt=esc("attempt", "assemble__magscot__add_semibin2"),
+    shell:
+        """
+        exec > {log} 2>&1
+        debug "assembly_id={wildcards.assembly_id} table={output}"
+
+        {{
+            cat {input.contigs_to_bin}
+            find {input.semibin2} -type f -name "*.fa.gz" | sort | while read -r bin; do
+                zcat "$bin" | awk -v bin="bin_$(basename "$bin")" -v OFS='\t' \
+                    'sub(/^>/, "") {{ print bin, $1, "semibin2" }}'
+            done
+        }} > {output}
+        """
+
+
 rule assemble__magscot__run:
     """Score and refine the bins of one assembly with MAGScoT
 
@@ -174,7 +214,9 @@ rule assemble__magscot__run:
     else is wrong, and the rule fails.
     """
     input:
-        contigs_to_bin=_MAGSCOT_RUN / "contigs_to_bin.tsv",
+        contigs_to_bin=refiner_bin_table(
+            params["assemble"], _MAGSCOT_RUN / "contigs_to_bin.tsv", _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv"
+        ),
         markers=_MAGSCOT_RUN / "hmm.tblout",
     output:
         _MAGSCOT_RUN / "magscot.gtdb_rel207_ar53.out",

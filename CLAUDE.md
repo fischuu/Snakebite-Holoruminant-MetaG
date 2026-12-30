@@ -111,7 +111,7 @@ Everything a user needs to change lives in `config/`, loaded once at the top of 
   `assembly_ids` (comma-separated; same `assembly_id` across samples triggers a co-assembly). Generate it
   with `workflow/scripts/createSampleSheet.sh` (commonly needs per-project edits to the filename glob).
 - `config/.docker.yml` — the container images, referenced in each rule's `container:` directive. Most modules have one
-  image of their own, and tools that don't fit into it have theirs (Bowtie2, CONCOCT, CheckM2, DRAM, GTDB-Tk, ...).
+  image of their own, and tools that don't fit into it have theirs (Bowtie2, CONCOCT, SemiBin2, Binette, CheckM2, DRAM, GTDB-Tk, ...).
 - `config/profiles/<cluster>/config.yaml` — SLURM executor profile; copy `Roihu/` for a new cluster. The default
   `resource_sets` are for CSC's Roihu, where `--gres=nvme` exists only on hugemem, so `nvme` stays empty and the local disk
   is `$TMPDIR`. `tests/resources/check_resource_sets.py` checks them against Roihu's published limits.
@@ -210,12 +210,20 @@ user-provided assembly source: the pipeline expects gzipped FASTAs at
 non-conforming naming scheme has caused unexpected behavior). Use
 `workflow/scripts/rename_provided_assemblies.py` to reheader externally-produced assemblies.
 
+### Binners and refiner
+
+CONCOCT, MaxBin2 and MetaBAT2 always run. SemiBin2 is the fourth binner with `assemble: semibin2: run: "True"` in `params.yaml`. `refiner`
+in `config.yaml` is `"magscot"` (default) or `"binette"`, and `REFINED_BINS` (`assemble/__functions__.smk`) is the path of the refined bins
+that dRep and `mag_annotate` take, whichever tool made them: use it, not `MAGSCOT`. Both refiners take the same table of bins
+(`refiner_bin_table`) and the proteins of `assemble__magscot__prodigal`. SemiBin2's bins get into the table in a rule of their own
+(`assemble__magscot__add_semibin2`), so that `assemble__magscot__merge_contig_to_bin` keeps its command and old projects don't run it again.
+
 ### Eukaryote module
 
 `eukaryote` labels each assembly's contigs as eukaryotic/prokaryotic with Tiara, 4CAC and REMAG (one
 `results/eukaryote/<tool>/<assembly_id>.tsv` per tool, keyed on the pipeline's contig ids) and bins the
 eukaryotic contigs with REMAG. MAGScoT scores bins with bacterial/archaeal markers only (threshold 0.5),
-so eukaryotic bins from the `assemble` binners don't survive it; REMAG's bins are the eukaryotic route.
+and Binette with CheckM2, which is also made for prokaryotes, so eukaryotic bins from the `assemble` binners don't survive them; REMAG's bins are the eukaryotic route.
 Non-obvious parts:
 - 4CAC needs the metaSPAdes assembly graph, so it only runs for `assembler: metaspades`
   (`FOURCAC_SUPPORTED`). `eukaryote__4cac__extract_graph` pulls `contigs.fasta`/`contigs.paths`/the GFA out

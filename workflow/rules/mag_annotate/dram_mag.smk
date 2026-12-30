@@ -11,7 +11,7 @@ rule mag_annotate__dram_mag__annotate:
     reason to stop the pipeline, so the rules then go on with empty tables.
     """
     input:
-        contigs=MAGSCOT / "{assembly_id}.fa.gz",
+        contigs=REFINED_BINS,
         reference_data=features["databases"]["dram"],
     output:
         _DRAM_ASSEMBLY_TABLES / "annotations.tsv",

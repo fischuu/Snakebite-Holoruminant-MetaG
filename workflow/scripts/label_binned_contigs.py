@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Write MAGScoT's refined bins into the contig ids and keep only the contigs that are in a bin.
+"""Write the refined bins of MAGScoT or Binette into the contig ids and keep only the contigs that are in a bin.
 
 Usage: label_binned_contigs.py <refined.contig_to_bin.out> <table.tsv> <contigs.fasta> > binned.fasta
 
 MAGScoT lists its refined bins in two columns: binnew (<output prefix>_cleanbin_<bin>) and contig
 (<assembly>:bin_NA@contig_<number>, see contig_ids.py). A contig in bin 000001 becomes
-<assembly>:bin_000001@contig_<number>. The table records this for every contig. A run without bins
+<assembly>:bin_000001@contig_<number>. Binette has no header and the columns the other way round: contig
+and bin (binette_bin1), which becomes the same bin_000001. The table records this for every contig. A run without bins
 leaves the refined file empty, and gives an empty table and an empty FASTA here.
 
 Only the Python standard library is used.
@@ -15,14 +16,30 @@ import csv
 import sys
 
 CLEANBIN_PREFIX = "magscot_cleanbin_"
+BINETTE_PREFIX = "binette_bin"
+
+
+def refined_contigs(refined):
+    """The lines of either tool's table as {"binnew": ..., "contig": ...}"""
+    lines = list(csv.reader(refined, delimiter="\t"))
+    if lines and "binnew" in lines[0]:
+        return [dict(zip(lines[0], line)) for line in lines[1:]]
+    return [{"binnew": bin_name, "contig": contig} for contig, bin_name in lines]
+
+
+def bin_number(name):
+    """000001 from MAGScoT's results/.../magscot_cleanbin_000001 or Binette's binette_bin1"""
+    if name.startswith(BINETTE_PREFIX):
+        return name[len(BINETTE_PREFIX):].zfill(6)
+    return name.rsplit("/", 1)[-1].replace(CLEANBIN_PREFIX, "", 1)
 
 
 def read_refined_bins(path):
     """One dict per binned contig, with the columns of the output table"""
     rows = []
     with open(path) as refined:
-        for row in csv.DictReader(refined, delimiter="\t"):
-            bin_id = row["binnew"].rsplit("/", 1)[-1].replace(CLEANBIN_PREFIX, "", 1)
+        for row in refined_contigs(refined):
+            bin_id = bin_number(row["binnew"])
             assembly_and_old_bin, contig_id = row["contig"].split("@", 1)
             assembly_id = assembly_and_old_bin.split(":", 1)[0]
             rows.append(

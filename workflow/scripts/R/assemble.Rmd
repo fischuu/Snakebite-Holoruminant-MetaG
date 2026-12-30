@@ -48,9 +48,22 @@ count_bins <- function(binner, assembly) {
   if (!dir.exists(folder)) return(NA_integer_)
   length(list.files(folder, pattern = "\\.fa(\\.gz)?$"))
 }
+# The refiner of this project. One set up before 0.10 has no such setting, and used MAGScoT
+refiner <- ctx$config$refiner %||% "magscot"
+refiner_name <- if (refiner == "binette") "Binette" else "MAGScoT"
+with_semibin2 <- tolower(as.character(ctx$params$assemble$semibin2$run %||% "False")) %in% c("true", "yes", "on", "1")
+binner_names <- c("MetaBAT2", "MaxBin2", "CONCOCT", if (with_semibin2) "SemiBin2")
+
+# The contigs in refined bins, with the columns binnew and contig. Binette's table has no header
+read_refined <- function(a) {
+  file <- if (refiner == "binette") as_dir("binette", a, "final_contig_to_bin.tsv") else as_dir("magscot", a, "magscot.refined.contig_to_bin.out")
+  if (!file.exists(file)) return(NULL)
+  if (refiner != "binette") return(read_table_quiet(file))
+  if (file.size(file) == 0) return(tibble(contig = character(), binnew = character()))
+  setNames(read.delim(file, header = FALSE, quote = "", comment.char = "", colClasses = "character"), c("contig", "binnew"))
+}
 binning <- map_dfr(assemblies, function(a) {
-  refined_file <- as_dir("magscot", a, "magscot.refined.contig_to_bin.out")
-  refined <- if (file.exists(refined_file)) read_table_quiet(refined_file) else NULL
+  refined <- read_refined(a)
   bp <- if (!is.null(refined) && a %in% names(contigs)) {
     sum(as.numeric(contigs[[a]]$length[contigs[[a]]$contig %in% refined$contig]))
   } else {
@@ -61,16 +74,25 @@ binning <- map_dfr(assemblies, function(a) {
     metabat2 = count_bins("metabat2", a),
     maxbin2 = count_bins("maxbin2", a),
     concoct = count_bins("concoct", a),
-    magscot = if (is.null(refined)) NA_integer_ else n_distinct(refined$binnew),
+    semibin2 = if (with_semibin2) count_bins("semibin2", a) else NA_integer_,
+    refined = if (is.null(refined)) NA_integer_ else n_distinct(refined$binnew),
     binned_bp = bp,
     binned_pct = if (a %in% names(contigs)) 100 * bp / sum(as.numeric(contigs[[a]]$length)) else NA_real_
   )
 })
 
-magscot_bins <- map_dfr(assemblies, function(a) {
-  file <- as_dir("magscot", a, "magscot.refined.out")
-  if (!file.exists(file)) return(NULL)
-  mutate(read_table_quiet(file), assembly_id = a)
+# The scores of the refined bins, in the columns of MAGScoT: fractions, not percent
+refined_bins <- map_dfr(assemblies, function(a) {
+  if (refiner != "binette") {
+    file <- as_dir("magscot", a, "magscot.refined.out")
+    if (!file.exists(file)) return(NULL)
+    return(mutate(read_table_quiet(file), assembly_id = a))
+  }
+  file <- as_dir("binette", a, "final_bins_quality_reports.tsv")
+  if (!file.exists(file) || file.size(file) == 0) return(NULL)
+  read.delim(file, quote = "", comment.char = "") %>%
+    transmute(assembly_id = a, bin = as.character(name), bintool = as.character(origin), set = as.character(checkm2_model),
+              Completeness = completeness / 100, Contamination = contamination / 100, score = score / 100, n_contigs = contig_count)
 })
 
 # dRep keeps its tables in an archive
@@ -107,8 +129,8 @@ section("Results in brief", {
         paste0("Between ", fmt_pct(min(mapping$overall_pct, na.rm = TRUE)), " and ", fmt_pct(max(mapping$overall_pct, na.rm = TRUE)),
                " of the reads map back to their assemblies. The rest is in genomes that could not be assembled, or in very short contigs.")
       },
-      if (any(!is.na(binning$magscot))) {
-        paste0("MAGScoT refined the bins of the three binners to ", plural(sum(binning$magscot, na.rm = TRUE), "bin"), " over all assemblies.")
+      if (any(!is.na(binning$refined))) {
+        paste0(refiner_name, " refined the bins of ", length(binner_names), " binners to ", plural(sum(binning$refined, na.rm = TRUE), "bin"), " over all assemblies.")
       },
       if (n_after > 0) {
         paste0("dRep reduced ", plural(n_before, "bin"), " to **", plural(n_after, "representative genome"), "**",
@@ -209,25 +231,29 @@ section("Binning and refinement", {
   if (all(is.na(binning$metabat2) & is.na(binning$maxbin2) & is.na(binning$concoct))) {
     no_output("the binners", "results/assemble/")
   } else {
-    para("Three binners group contigs into bins by their coverage and composition. MAGScoT then scores their bins with single-copy marker genes and builds a refined ",
+    para(if (with_semibin2) "Four" else "Three", " binners group contigs into bins by their coverage and composition. ",
+         if (refiner == "binette") "Binette then combines overlapping bins, judges them with CheckM2 and builds a refined "
+         else "MAGScoT then scores their bins with single-copy marker genes and builds a refined ",
          "set. The share **binned** is the share of the assembly's bases in the refined bins.")
     show_table(
       binning %>% transmute(
-        Assembly = assembly_id, MetaBAT2 = fmt_int(metabat2), MaxBin2 = fmt_int(maxbin2), CONCOCT = fmt_int(concoct), MAGScoT = fmt_int(magscot),
-        `Binned length` = fmt_bp(binned_bp), Binned = fmt_pct(binned_pct)
-      ),
+        Assembly = assembly_id, MetaBAT2 = fmt_int(metabat2), MaxBin2 = fmt_int(maxbin2), CONCOCT = fmt_int(concoct), SemiBin2 = fmt_int(semibin2),
+        Refined = fmt_int(refined), `Binned length` = fmt_bp(binned_bp), Binned = fmt_pct(binned_pct)
+      ) %>% select(-any_of(if (with_semibin2) character() else "SemiBin2")) %>% rename(any_of(setNames("Refined", refiner_name))),
       "Bins per binner, and after refinement",
       "bins_per_assembly",
-      export = binning,
+      export = binning %>% select(-any_of(if (with_semibin2) character() else "semibin2")) %>% rename(any_of(setNames("refined", refiner))),
       max_rows = 60
     )
     long <- binning %>%
-      select(assembly_id, MetaBAT2 = metabat2, MaxBin2 = maxbin2, CONCOCT = concoct, MAGScoT = magscot) %>%
+      select(assembly_id, MetaBAT2 = metabat2, MaxBin2 = maxbin2, CONCOCT = concoct, SemiBin2 = semibin2, Refined = refined) %>%
+      select(-any_of(if (with_semibin2) character() else "SemiBin2")) %>%
+      rename(any_of(setNames("Refined", refiner_name))) %>%
       pivot_longer(-assembly_id, names_to = "binner", values_to = "bins")
     show_figure(
       ggplot(long, aes(bins, assembly_id, fill = binner)) +
         geom_col(position = position_dodge(0.8), width = 0.75, na.rm = TRUE) +
-        scale_fill_manual(values = setNames(PALETTE[1:4], c("MetaBAT2", "MaxBin2", "CONCOCT", "MAGScoT")), name = NULL) +
+        scale_fill_manual(values = setNames(PALETTE[1:5], c("MetaBAT2", "MaxBin2", "CONCOCT", refiner_name, "SemiBin2")), name = NULL) +
         labs(x = "Bins", y = NULL) +
         theme_report(),
       "bins_per_binner",
@@ -235,20 +261,21 @@ section("Binning and refinement", {
       height = rows_height(length(assemblies), 0.5, 1.2)
     )
   }
-  if (nrow(magscot_bins) > 0) {
-    bins <- magscot_bins %>%
+  if (nrow(refined_bins) > 0) {
+    bins <- refined_bins %>%
       transmute(assembly_id, bin = bin, source = bintool, marker_set = set, completeness = 100 * Completeness, contamination = 100 * Contamination,
                 contigs = n_contigs, score = score)
     show_table(
       bins %>% arrange(desc(score)) %>% transmute(
         Assembly = assembly_id, Bin = bin, From = source, `Marker set` = marker_set,
         Completeness = fmt_pct(completeness), Contamination = fmt_pct(contamination), Contigs = fmt_int(contigs)
-      ),
-      "Refined bins, as MAGScoT scored them with its own marker genes",
+      ) %>% rename(any_of(if (refiner == "binette") c(`CheckM2 model` = "Marker set") else character())),
+      if (refiner == "binette") "Refined bins, as Binette judged them with CheckM2" else "Refined bins, as MAGScoT scored them with its own marker genes",
       "refined_bins",
       export = bins,
       max_rows = 25,
-      note = "These are MAGScoT's estimates, used to choose bins. CheckM2 in the mag_annotate report is the estimate to publish."
+      note = if (refiner == "binette") "\"binette\" is a bin that Binette made from overlapping bins of several binners. Publish the estimates of the mag_annotate report, which has CheckM2's numbers for the final genomes."
+             else "These are MAGScoT's estimates, used to choose bins. CheckM2 in the mag_annotate report is the estimate to publish."
     )
     show_figure(
       ggplot(bins, aes(contamination, completeness, colour = source)) +
@@ -325,8 +352,14 @@ section("Methods text", {
   }
   para(
     "> Clean reads were assembled per sample or co-assembled as set in the sample sheet with ", tool_text, ". Reads were mapped back to the assemblies with ", tv("Bowtie2"),
-    ", and alignments were sorted with ", tv("SAMtools"), ". Contigs were binned with ", tv("MetaBAT2"), ", ", tv("MaxBin2"), " and ", tv("CONCOCT"), ". Bins were refined with MAGScoT, using marker genes that ",
-    tv("Prodigal"), " and ", tv("HMMER"), " found (score threshold ", s$magscot$threshold %||% "?", "). Refined bins of all assemblies were dereplicated with ", tv("dRep"), " (primary ANI ", s$drep$P_ani %||% "?", ", secondary ANI ",
+    ", and alignments were sorted with ", tv("SAMtools"), ". Contigs were binned with ", tv("MetaBAT2"), ", ", tv("MaxBin2"), if (with_semibin2) paste0(", ", tv("CONCOCT"), " and ", tv("SemiBin2")) else paste0(" and ", tv("CONCOCT")),
+    if (refiner == "binette") {
+      paste0(". Bins were refined with ", tv("Binette"), ", using CheckM2 and genes that ", tv("Prodigal"), " predicted (minimum completeness ", s$binette$min_completeness %||% 40,
+             "%, maximum contamination ", s$binette$max_contamination %||% 10, "%, contamination weight ", s$binette$contamination_weight %||% 2, "). ")
+    } else {
+      paste0(". Bins were refined with MAGScoT, using marker genes that ", tv("Prodigal"), " and ", tv("HMMER"), " found (score threshold ", s$magscot$threshold %||% "?", "). ")
+    },
+    "Refined bins of all assemblies were dereplicated with ", tv("dRep"), " (primary ANI ", s$drep$P_ani %||% "?", ", secondary ANI ",
     s$drep$S_ani %||% "?", ", minimum completeness ", s$drep$completeness %||% "?", "%, maximum contamination ", s$drep$contamination %||% "?", "%)."
   )
 })
@@ -335,7 +368,7 @@ section("Methods text", {
 ```{r end}
 report_end(c(
   megahit = "Assemblies and work folders", metaspades = "Assemblies and work folders", bowtie2 = "Reads mapped to the assemblies",
-  index = "Bowtie2 indexes of the assemblies", metabat2 = "Bins", maxbin2 = "Bins", concoct = "Bins", magscot = "Refined bins and scores",
+  index = "Bowtie2 indexes of the assemblies", metabat2 = "Bins", maxbin2 = "Bins", concoct = "Bins", semibin2 = "Bins", magscot = "Refined bins and scores", binette = "Refined bins and their quality",
   drep = "Dereplicated genomes and the catalogue"
 ))
 ```

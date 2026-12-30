@@ -54,15 +54,18 @@ coverage in metagenomic datasets. Bioinformatics 30 (5): 629-635.
    libraries sharing an `assembly_id` form a co-assembly. Any other assembler name means self-provided assemblies
    in `results/assemble/<name>/`, see `docs/03-Setup.md`.
 2. `assemble__bowtie2`: mapping of the libraries against their assembly.
-3. Binning with CONCOCT, MaxBin2 and MetaBAT2 (`workflow/rules/assemble/binners/`).
-4. `assemble__magscot`: MAGScoT scores the bins of all three binners by marker genes and refines them. The steps
+3. Binning with CONCOCT, MaxBin2 and MetaBAT2 (`workflow/rules/assemble/binners/`), and with SemiBin2 if
+   `assemble: semibin2: run` is `"True"` in `params.yaml`.
+4. `assemble__magscot`: MAGScoT scores the bins of all binners by marker genes and refines them. The steps
    before its run (prodigal, hmmsearch against Pfam and TIGRFAM) follow the MAGScoT manual. The contigs in a
    refined bin get that bin in their id, the others are dropped.
+   With `refiner: "binette"` in `config.yaml`, `assemble__binette` does this instead. It judges the bins with CheckM2, and
+   writes `results/assemble/binette/<assembly>/final_bins_quality_reports.tsv`.
 5. `assemble__drep`: dRep dereplicates the bins of all assemblies. The genomes are in
    `results/assemble/drep/dereplicated_genomes/`, and together they form the MAG catalogue
    `results/assemble/drep/dereplicated_genomes.fa.gz`.
 
-Contig ids have the form `<assembly>:bin_<bin>@contig_<number>`, with `bin_NA` before MAGScoT.
+Contig ids have the form `<assembly>:bin_<bin>@contig_<number>`, with `bin_NA` before the refinement.
 
 ## 'quantify' module
 
@@ -102,7 +105,9 @@ DRAM-setup.py prepare_databases --output_dir resources/databases/dram/20230811/
 ## 'contig_annotate' module
 
 Annotates the contigs of every assembly, binned or not: gene prediction with Prodigal, then eggNOG-mapper, DIAMOND,
-HMMER, CAMPER and NCyc on the proteins, and gene counts with featureCounts.
+HMMER, CAMPER and NCyc on the proteins, gene counts with featureCounts, and the coverage of every contig with CoverM.
+`contig_annotate__coverm` writes `results/contig_annotate/coverm/<assembly>.<method>.tsv`, with a row per contig and a
+column per library that belongs to the assembly. The contig tables of `quantify` are those of the MAG catalogue only.
 
 ## 'eukaryote' module
 This module labels the contigs of every assembly as eukaryotic or prokaryotic with three tools, and bins
@@ -123,7 +128,7 @@ Each tool writes one table per assembly, using the same contig ids as the rest o
 No databases are needed. Contigs shorter than the minimum length (1000 bp by default, `eukaryote` section of
 `config/params.yaml`) are not classified. REMAG runs on CPU here; it is noticeably faster on a GPU.
 
-The prokaryotic binning in the 'assemble' module scores bins with bacterial/archaeal marker genes (MAGScoT),
+The prokaryotic binning in the 'assemble' module scores bins with bacterial/archaeal marker genes (MAGScoT, or CheckM2 in Binette),
 so eukaryotic bins don't come out of it; use the REMAG bins for eukaryotes.
 
 # DRAM database generation

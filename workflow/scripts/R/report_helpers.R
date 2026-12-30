@@ -92,7 +92,7 @@ assembly_fasta <- function(assembly_id) {
   if (file.exists(found)) return(found)
   # The configured assembler may have been changed after the run
   others <- Sys.glob(p("results", "assemble", "*", paste0(assembly_id, ".fa.gz")))
-  others <- others[!grepl("/magscot/", others)]
+  others <- others[!grepl("/(magscot|binette)/", others)]
   if (length(others) > 0) others[[1]] else found
 }
 

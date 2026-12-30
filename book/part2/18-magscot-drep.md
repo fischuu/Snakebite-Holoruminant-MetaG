@@ -2,7 +2,7 @@
 
 ## What it does
 
-MAGScoT takes the bins of several binners, scores them by marker genes, and builds the best possible set of bins out of them. So it refines rather than bins. DAS Tool and MetaWRAP's refinement module are tools of the same kind.
+MAGScoT takes the bins of several binners, scores them by marker genes, and builds the best possible set of bins out of them. So it refines rather than bins. DAS Tool, MetaWRAP's refinement module and Binette (@sec-tool-binette) are tools of the same kind. It is the default refiner of this pipeline.
 
 ## How it works
 
@@ -68,6 +68,59 @@ If no binner found a bin, or no marker gene was found, the rule doesn't start MA
 ## Reference
 
 Rühlemann MC, Wacker EM, Ellinghaus D, Franke A (2022). MAGScoT: a fast, lightweight and accurate bin-refinement tool. *Bioinformatics*. <https://doi.org/10.1093/bioinformatics/btac694>
+
+# Binette {#sec-tool-binette}
+
+## What it does
+
+Binette does the same job as MAGScoT: it makes one set of bins out of those of several binners. It judges the bins with CheckM2 instead of a list of marker genes. It's a faster successor of the refinement module of MetaWRAP.
+
+## How it works
+
+1. **Candidates.** It compares the bins of all binners. From those that overlap, it makes new ones: what they have in common, what is in one and not in the other, and all of it together.
+2. **Quality.** It searches the proteins of the contigs in the database of CheckM2 with DIAMOND, once for all bins. CheckM2 then estimates completeness and contamination of every candidate from this.
+3. **Selection.** Each bin gets a score, completeness minus twice the contamination. Binette takes the best one, drops all candidates that share a contig with it, and goes on with the next.
+
+## Input
+
+| Option | Content |
+|--------|---------|
+| `--contig2bin_tables` | One table per binner: contig and bin, no header |
+| `--contigs` | The contigs |
+| `--proteins` | Proteins, named as Prodigal does. Without them, Binette predicts them itself |
+| `--checkm2_db` | The database of CheckM2 |
+| `--min_completeness`, `--max_contamination` | The limits for a bin, in percent. The defaults are 40 and 10 |
+| `--contamination_weight` | How much contamination counts in the score. The default is 2 |
+
+## Output
+
+| File | Content |
+|------|---------|
+| `final_contig_to_bin.tsv` | Which contig is in which final bin, without a header |
+| `final_bins_quality_reports.tsv` | Quality, size and origin of the final bins. The origin is a binner, or `binette` for a bin that Binette made |
+| `input_bins_quality_reports/` | The same for the bins of each binner, which shows which binner did best |
+
+## When to use it
+
+Choose it if you judge your MAGs by CheckM2 anyway, as the bins are then selected by the same measure. CheckM2 copes better than marker genes with lineages that have small genomes or few relatives in the databases. It drops contaminated bins early, by default over 10%.
+
+MAGScoT is lighter, as it needs no large database. Like MAGScoT, Binette is for Bacteria and Archaea, so eukaryotic bins disappear here too, see @sec-module-eukaryote.
+
+## In this pipeline
+
+`refiner: "binette"` in `config.yaml` chooses it, and MAGScoT then doesn't run. The rules are `assemble__binette__run` and `assemble__binette__label_contigs`, which @sec-module-assemble shows with their settings. It has its own container, `binette`, with a CheckM2 of its own (1.1.0). The CheckM2 of `mag_annotate` is 1.0.2, so its numbers for the same genome can differ a little.
+
+It was tried on the co-assembly of @sec-tutorial with the real Binette, and a small stand-in for the database, which was too large for that computer. This shows that the rules work, but its numbers mean nothing, so the book doesn't show them.
+
+## Pitfalls
+
+- **Memory.** DIAMOND needs a lot of it for the database. `--low_mem` in `extra` reduces this.
+- **No bins.** With the default limits, a poor assembly may have no bin that is good enough. The rule then writes empty tables and a warning.
+- **Another set of bins.** The two refiners give different MAGs. Decide before you interpret the results, and name the one you used.
+
+## Reference
+
+Mainguy J, Hoede C (2024). Binette: a fast and accurate bin refinement tool to construct high quality Metagenome Assembled Genomes. *Journal of Open Source Software*. <https://doi.org/10.21105/joss.06782>
 
 # dRep {#sec-tool-drep}
 

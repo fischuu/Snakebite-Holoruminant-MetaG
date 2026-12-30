@@ -1,3 +1,20 @@
+# Version 0.10.0
+################################################################################
+
+Two new choices for the genomes: SemiBin2 as a fourth binner, and Binette instead of MAGScoT to refine the bins. With
+the defaults nothing changes, and nothing runs again.
+
+- assemble: semibin2: run: "True" in params.yaml switches SemiBin2 on.
+- refiner: "binette" in config.yaml chooses Binette. It needs the database of CheckM2 (checkm2 in features.yaml).
+
+A project that is under way needs no new lines in its files. If you make one of these changes there, dRep and all that
+uses the MAGs run again, and with SemiBin2 also CONCOCT and MetaBAT2.
+
+From 0.10.1 on, contig_annotate also runs CoverM on the contigs of every assembly. In a finished project these are new
+jobs, one per assembly and library, and nothing else runs again. The tables are in results/contig_annotate/coverm/.
+
+For a new project, consider SemiBin2. MAGScoT stays the default refiner.
+
 # Version 0.9.0
 ################################################################################
 

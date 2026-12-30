@@ -61,7 +61,7 @@ rule mag_annotate__bakta_mags__run:
     Bakta's own log is bakta_<assembly>.log, so the log of this rule has another name, see mag_annotate__bakta__run.
     """
     input:
-        contigs=MAGSCOT / "{assembly_id}.fa.gz",
+        contigs=REFINED_BINS,
     output:
         tsv=BAKTAMAG / "bakta_{assembly_id}.tsv",
         faa=BAKTAMAG / "bakta_{assembly_id}.faa",

@@ -28,6 +28,7 @@ result_checksums: "True"  # If "True", each job computes the md5 of its results 
 test_error: "False"  # "True" adds the rule test_error, which fails on purpose, to try out retries on a cluster. Only for developers
 
 assembler: "metaspades"  # "metaspades", "megahit" or e.g. "provided". There is no automatic fall-back: if metaSPAdes can't assemble a sample, set "megahit" here. With any other folder name the pipeline expects self-provided assemblies in results/assemble/<name>/<assembly>.fa.gz .
+refiner: "magscot"       # "magscot" or "binette": the tool that makes one set of bins out of those of all binners. MAGScoT scores them by marker genes. Binette judges them with CheckM2, and needs its database (checkm2 in features.yaml). Another refiner gives other bins, so dRep and all that uses the MAGs run again
 
 
 #################################

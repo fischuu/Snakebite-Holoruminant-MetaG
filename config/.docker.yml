@@ -3,6 +3,7 @@
 ---
 4cac: "docker://metagenlab/4cac:1.0"  # third-party image, a 4CAC checkout in /pkg/4CAC (see params.yaml)
 assemble: "docker://fischuu/hrp_assemble:0.2"
+binette: "docker://quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0"
 bowtie2: "docker://fischuu/hrp_bowtie2:0.1"
 checkm2: "docker://fischuu/hrp_checkm2:0.1"
 camper: "docker://fischuu/hrp_camper:0.1"
@@ -22,6 +23,7 @@ reference: "docker://fischuu/hrp_reference:0.1"
 report: "docker://rocker/verse:4.4.2"  # third-party image with R, the tidyverse and LaTeX, for the module reports
 remag: "docker://quay.io/biocontainers/remag:0.5.1--pyhdfd78af_0"
 r_report: "docker://fischuu/r-gbs:4.2.1-0.7"
+semibin2: "docker://quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0"
 # featureCounts counts read pairs with -p in 2.0.1. From 2.0.2 on it wants --countReadPairs for that, and -p alone
 # counts single reads: change contig_annotate__featurecounts__run together with this image
 subread: "docker://fischuu/subread:2.0.1-0.1"

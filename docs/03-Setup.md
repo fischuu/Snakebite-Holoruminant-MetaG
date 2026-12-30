@@ -39,6 +39,7 @@ Further settings of this file:
 | `result_checksums` | `"True"`: every job writes the md5 of its results, see [Usage](04-Usage.md) |
 | `test_error` | `"True"` adds the rule `test_error`, which fails on purpose, to try out retries on a cluster. Only for developers, new in 0.8. Without the line it is off |
 | `assembler` | `metaspades`, `megahit`, or a name of your own for assemblies you provide, see below |
+| `refiner` | `magscot` or `binette`: who makes one set of bins out of those of all binners. MAGScoT, the default, scores them by marker genes. Binette judges them with CheckM2 and needs its database (`checkm2` in `features.yaml`). New in 0.10. Without the line it is `magscot` |
 
 `copy_dbs` and the three `_shm` switches are read however they are written (`"True"`, `true`, `yes`, `on`, `1`, and the
 same for off). For anything else, such as a typo, the pipeline stops at the start instead of counting it as off.
@@ -162,9 +163,10 @@ pipeline, so an update doesn't change the results of a project that is under way
 |---------|---------|-------------|
 | `read_annotate: kraken2: extra` | empty | `"--confidence 0.1 --minimum-hit-groups 3"` gives fewer false species |
 | `read_annotate: diamond: names` | per database | How the summary tables read the name of a hit: `families` for names like `<protein>|<family>|<family>` (CAZy, FunGene), `whole` for all others. A new database needs a line only if its names are of the first kind |
+| `assemble: semibin2: run` | `"False"` | `"True"`: SemiBin2 as a fourth binner, so the refiner has more bins to choose from. It takes longer, as SemiBin2 trains a model on each assembly |
 | `assemble: drep: completeness`, `contamination` | 50 and 50 | dRep's own defaults are 75 and 25, and the usual limit for a MAG of medium quality is 10 % contamination. With 50 and 50, poor genomes get into the catalogue |
 | `assemble: drep: quality` | `"checkm1"` | `"checkm2"`: CheckM2 judges the bins first, the tool that judges the MAGs in `mag_annotate`, and dRep takes its numbers instead of running CheckM 1 |
-| `quantify: coverm: genome` and `contig`: `min_read_percent_identity`, `min_read_aligned_percent`, `proper_pairs_only` | 0, 0, and `false` for the MAGs, `true` for the contigs | With 0, a read that matches at 80 % only counts as well. 95 and 75 count only reads that match well |
+| `quantify: coverm: genome` and `contig`, and `contig_annotate: coverm`: `min_read_percent_identity`, `min_read_aligned_percent`, `proper_pairs_only` | 0, 0, and `false` for the MAGs, `true` for the contigs | With 0, a read that matches at 80 % only counts as well. 95 and 75 count only reads that match well |
 | `mag_annotate: bakta: meta` | `False` | `True`: the catalogue is a mixture of species, so `--meta` fits it better, and Bakta then finds genes with its model for metagenomes |
 
 `read_annotate: kraken2: batches` splits the libraries into that many Kraken2 jobs, each on a whole node with its own copy
@@ -173,6 +175,8 @@ only its batch again, and a failure loses only one batch. A library's batch depe
 
 `quantify: coverm: <mode>: methods` lists the methods of CoverM. All methods of a mode are computed in one reading of
 each alignment, and each gets its own table, `results/quantify/coverm/genome.<method>.tsv` and `contig.<method>.tsv`.
+`contig_annotate: coverm` has the same settings for the contigs of every assembly, whether they are in a MAG or not. Its
+tables are `results/contig_annotate/coverm/<assembly>.<method>.tsv`.
 `coverage_histogram` and `metabat` can't be combined with others, so the pipeline refuses them.
 
 ## config/samples.tsv

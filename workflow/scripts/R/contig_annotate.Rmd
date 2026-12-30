@@ -72,6 +72,25 @@ counts <- load_tool("featureCounts", map_dfr(Sys.glob(ca("featurecounts", "*", "
   )
 }))
 
+# One table per assembly and method, with a column per library
+read_contig_coverm <- function(assembly, method) {
+  file <- ca("coverm", paste0(assembly, ".", method, ".tsv"))
+  if (!file.exists(file)) return(NULL)
+  read_table_quiet(file)
+}
+contig_coverm <- load_tool("CoverM", map_dfr(assemblies, function(a) {
+  count <- read_contig_coverm(a, "count")
+  if (is.null(count) || nrow(count) == 0) return(NULL)
+  covered <- read_contig_coverm(a, "covered_bases")
+  length <- read_contig_coverm(a, "length")
+  map_dfr(names(count)[-1], function(library) {
+    tibble(
+      assembly_id = a, library = library, contigs = nrow(count), contigs_with_reads = sum(count[[library]] > 0), reads = sum(count[[library]]),
+      covered_pct = if (is.null(covered) || is.null(length)) NA_real_ else 100 * sum(covered[[library]]) / sum(length[[library]])
+    )
+  })
+}))
+
 eggnog <- load_tool("eggNOG-mapper", map_dfr(assemblies, function(a) {
   file <- ca("eggnog", a, "eggnog_output.emapper.annotations")
   if (!file.exists(file)) return(NULL)
@@ -166,6 +185,27 @@ section("Reads per gene with featureCounts", {
       "featurecounts",
       "What featureCounts did with the read fragments of each library.",
       height = rows_height(n_distinct(long$library), 0.2, 1.5)
+    )
+  }
+})
+```
+
+```{r coverm}
+section("Reads per contig with CoverM", {
+  if (nrow(contig_coverm) == 0) {
+    no_output("CoverM", "results/contig_annotate/coverm/")
+  } else {
+    para("CoverM counts the reads on every contig of an assembly, also on those without a gene and those that are in no bin. The tables are ",
+         "`results/contig_annotate/coverm/<assembly>.<method>.tsv`, with a row per contig and a column per library. These are single reads, and featureCounts counts read pairs, ",
+         "so the numbers of the two can't be compared directly.")
+    show_table(
+      contig_coverm %>% transmute(
+        Assembly = assembly_id, Library = library, Contigs = fmt_int(contigs), `With reads` = fmt_int(contigs_with_reads), Reads = fmt_int(reads), `Covered bases` = fmt_pct(covered_pct)
+      ),
+      "Contigs with reads per library and assembly. Covered bases are the share of the assembly with at least one read",
+      "contig_coverm",
+      export = contig_coverm,
+      max_rows = 60
     )
   }
 })
@@ -300,6 +340,7 @@ section("Methods text", {
   sentences <- c(
     if (nrow(gene_summary) > 0) paste0("Genes were predicted on the contigs with ", tv("Prodigal"), " in metagenome mode."),
     if (nrow(counts) > 0) paste0("Read pairs on genes were counted with ", tv("featureCounts"), "."),
+    if (nrow(contig_coverm) > 0) paste0("The coverage of the contigs was computed with ", tv("CoverM"), "."),
     if (nrow(eggnog) > 0) paste0("Proteins were annotated with ", tv("eggNOG-mapper"), "."),
     if (length(Sys.glob(ca("diamond", "*", "*.out"))) > 0) paste0("Proteins were searched against ", paste(names(ctx$features$databases$diamond_contig_protein), collapse = ", "), " with ", tv("DIAMOND"), "."),
     if (nrow(hmmer) > 0) paste0("Hydrogenases were identified with ", tv("HMMER"), " (hmmsearch) and the HydDB profiles, with score thresholds ", paste(paste0(hmmer_dbs, " ", map_chr(hmmer_dbs, ~ as.character(ctx$params$contig_annotate$hmmer$domt[[.x]] %||% "?"))), collapse = ", "), "."),
@@ -311,7 +352,7 @@ section("Methods text", {
 
 ```{r end}
 report_end(c(
-  prodigal = "Predicted genes and proteins", featurecounts = "Reads per gene", eggnog = "Annotations", eggnog7 = "Annotations, eggNOG 7",
+  prodigal = "Predicted genes and proteins", featurecounts = "Reads per gene", coverm = "Reads per contig", eggnog = "Annotations", eggnog7 = "Annotations, eggNOG 7",
   diamond = "Protein hits", hmmer = "Hydrogenase search", camper = "Polyphenol genes", ncyc = "Nitrogen-cycle genes"
 ))
 ```

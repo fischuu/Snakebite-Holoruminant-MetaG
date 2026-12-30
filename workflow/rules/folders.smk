@@ -39,7 +39,9 @@ ASSEMBLY_MAPPING = ASSEMBLE / "bowtie2"
 CONCOCT = ASSEMBLE / "concoct"
 METABAT2 = ASSEMBLE / "metabat2"
 MAXBIN2 = ASSEMBLE / "maxbin2"
+SEMIBIN2 = ASSEMBLE / "semibin2"
 MAGSCOT = ASSEMBLE / "magscot"
+BINETTE = ASSEMBLE / "binette"
 PRODIGAL = MAGSCOT / "prodigal"
 DREP = ASSEMBLE / "drep"
 
@@ -76,6 +78,7 @@ CONTIG_EGGNOG = CONTIG / "eggnog"
 CONTIG_EGGNOG7 = CONTIG / "eggnog7"
 CONTIG_SYLPH = CONTIG / "sylph"
 CONTIG_FEATURECOUNTS = CONTIG / "featurecounts"
+CONTIG_COVERM = CONTIG / "coverm"
 
 # eukaryote
 EUK = Path("results/eukaryote")

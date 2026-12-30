@@ -50,6 +50,29 @@ def assembly_alignment_indexes(wildcards):
     return [f"{alignment}{suffix}" for alignment in assembly_alignments(wildcards)]
 
 
+def semibin2_settings(settings):
+    """assemble: semibin2: of the params file without run, so that switching it doesn't make Snakemake bin again"""
+    return {key: value for key, value in settings["semibin2"].items() if key != "run"}
+
+
+def refiner_bin_table(settings, three_binners, four_binners):
+    """The table of bins that MAGScoT or Binette takes: the one with SemiBin2 if assemble: semibin2: run is True, else the one of the
+    three other binners, as in the versions before 0.10"""
+    run = switch(settings["semibin2"]["run"], "assemble: semibin2: run")
+    return four_binners if run == "True" else three_binners
+
+
+def refiner_folder(refiner, folders):
+    """The folder with the refined bins, {assembly_id}.fa.gz, of the tool that refiner in config.yaml names"""
+    if refiner not in folders:
+        raise ValueError(f'refiner is "{refiner}" in config.yaml. It has to be {" or ".join(folders)}.')
+    return folders[refiner]
+
+
+# What dRep and mag_annotate take. A project set up before 0.10 has no refiner in its config.yaml, and used MAGScoT
+REFINED_BINS = refiner_folder(config.get("refiner", "magscot"), {"magscot": MAGSCOT, "binette": BINETTE}) / "{assembly_id}.fa.gz"
+
+
 def drep_quality(settings):
     """checkm1 or checkm2, from assemble: drep: quality of the params file"""
     quality = settings.get("quality", "checkm1")
