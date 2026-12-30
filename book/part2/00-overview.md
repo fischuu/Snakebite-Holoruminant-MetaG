@@ -131,7 +131,7 @@ Each tool runs in a container, so its version is fixed by the image in `config/.
 | eggNOG-mapper | 2.1.12 | `fischuu/hrp_eggnog:0.1` | `mag_annotate__eggnog__run` |
 | eggNOG-mapper | 2.1.12 | `fischuu/hrp_annotate:0.4` | `contig_annotate` |
 | Proteinortho | 6.3.1 | `fischuu/hrp_annotate:0.4` | `mag_annotate` |
-| SemiBin2 | 2.6.2 | `quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0` | `assemble`, if it is switched on |
+| SemiBin2 | 2.6.2 | `quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0` | `assemble` |
 | Binette | 1.4.1 | `quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0` | `assemble`, with `refiner: binette` |
 | CheckM2 | 1.1.0 | `quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0` | Inside Binette |
 | Tiara | 1.0.3 | `quay.io/biocontainers/tiara:1.0.3` | `eukaryote` |

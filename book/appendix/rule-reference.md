@@ -657,7 +657,7 @@ Target rule: it runs nothing itself and only asks for these files.
 
 **`assemble`**
 
-Assemble, bin (CONCOCT/MaxBin2/MetaBAT2, and SemiBin2 if it is switched on), refine the bins with MAGScoT or Binette (refiner in config.yaml), and dereplicate with dRep
+Assemble, bin (CONCOCT/MaxBin2/MetaBAT2, and SemiBin2 unless it is switched off), refine the bins with MAGScoT or Binette (refiner in config.yaml), and dereplicate with dRep
 
 Target rule: it runs nothing itself and only asks for these files.
 

@@ -21,7 +21,7 @@ about:
 highlights:
   From the reads: which organisms and functions are in the sample, with ten tools that can run one by one.
   From the contigs: assembly with metaSPAdes or MEGAHIT, for one sample or several together, then genes and their functions. You can also bring your own assemblies, for example from long reads.
-  From the genomes: three or four binners, refined by MAGScoT or Binette and dereplicated by dRep, then quality, taxonomy and annotation of each genome.
+  From the genomes: four binners, refined by MAGScoT or Binette and dereplicated by dRep, then quality, taxonomy and annotation of each genome.
 not_for:
   - Long reads alone. Assemble them elsewhere, and bring the assemblies.
   - Amplicons such as 16S. All steps expect shotgun reads.
@@ -85,7 +85,7 @@ modules:
         is: Whether the sequencing was deep enough for the diversity of the sample
   assemble:
     question: Which genomes can be put together?
-    does: Assembles each sample, or samples that you group. Three binners, or four with SemiBin2, sort the contigs into genomes, MAGScoT or Binette picks the best bins, and dRep keeps one of each genome.
+    does: Assembles each sample, or samples that you group. Four binners sort the contigs into genomes, MAGScoT or Binette picks the best bins, and dRep keeps one of each genome.
     results:
       - path: results/assemble/drep/dereplicated_genomes/
         is: One FASTA file for each genome, the catalogue for all that follows

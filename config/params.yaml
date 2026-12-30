@@ -38,8 +38,8 @@ assemble:
     min_contig_len: 1500 # (make is short for complex, 500)
   semibin2:
     # "True": SemiBin2 is the fourth binner, and the refiner chooses among the bins of all four. "False": three binners, as
-    # before 0.10. True changes the bins and everything after them, and is what we recommend for a new project
-    run: "False"
+    # before 0.10. Set this in a project that has its bins already and should keep them
+    run: "True"
     min_contig_len: 1500 # (make is short for complex, 500)
     # SemiBin2 trains a model on each assembly. For assemblies of one library, it can take one of its own models instead,
     # which is much quicker: human_gut, dog_gut, ocean, soil, cat_gut, human_oral, mouse_gut, pig_gut, built_environment,

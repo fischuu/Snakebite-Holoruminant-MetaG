@@ -12,7 +12,7 @@ include: "drep.smk"
 
 
 rule assemble:
-    """Assemble, bin (CONCOCT/MaxBin2/MetaBAT2, and SemiBin2 if it is switched on), refine the bins with
+    """Assemble, bin (CONCOCT/MaxBin2/MetaBAT2, and SemiBin2 unless it is switched off), refine the bins with
     MAGScoT or Binette (refiner in config.yaml), and dereplicate with dRep"""
     input:
         MAG_CATALOGUE,

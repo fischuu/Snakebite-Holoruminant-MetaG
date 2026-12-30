@@ -21,7 +21,9 @@ def coverm_methods(mode):
     methods = [str(method) for method in methods or []]
     where = f"{place}: methods in the params file"
     if not methods:
-        raise ValueError(f"{where} is empty. CoverM needs at least one method, such as count.")
+        raise ValueError(
+            f"{where} is empty. CoverM needs at least one method, such as count."
+        )
     twice = sorted({method for method in methods if methods.count(method) > 1})
     if twice:
         raise ValueError(f"{where} has {', '.join(twice)} more than once.")
@@ -47,7 +49,11 @@ def coverm_filters(mode):
         )
     for setting in ("min_read_percent_identity", "min_read_aligned_percent"):
         value = settings[setting]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not 0 <= value <= 100
+        ):
             raise ValueError(
                 f"{place}: {setting} in the params file is {value!r}. It is a percentage from 0 to "
                 "100, and 0 leaves the filter off."
@@ -59,4 +65,7 @@ def coverm_filters(mode):
 
 def coverm_library_tables(mode):
     """The CoverM tables of all libraries for one mode ("genome" or "contig"). Each has all methods"""
-    return [COVERM / mode / f"{sample_id}.{library_id}.tsv" for sample_id, library_id in SAMPLE_LIBRARY]
+    return [
+        COVERM / mode / f"{sample_id}.{library_id}.tsv"
+        for sample_id, library_id in SAMPLE_LIBRARY
+    ]

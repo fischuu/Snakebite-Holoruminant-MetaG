@@ -19,7 +19,8 @@ def eggnog_chunks(wildcards):
 def contig_annotate_aggregate_assembly_eggnog_search(wildcards):
     """eggNOG-mapper's hits of every chunk of one assembly"""
     return expand(
-        CONTIG_EGGNOG / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.seed_orthologs",
+        CONTIG_EGGNOG
+        / "{assembly_id}/Chunks/prodigal.chunk.{i}.emapper.seed_orthologs",
         i=eggnog_chunks(wildcards),
         assembly_id=wildcards.assembly_id,
     )

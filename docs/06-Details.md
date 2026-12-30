@@ -54,8 +54,8 @@ coverage in metagenomic datasets. Bioinformatics 30 (5): 629-635.
    libraries sharing an `assembly_id` form a co-assembly. Any other assembler name means self-provided assemblies
    in `results/assemble/<name>/`, see `docs/03-Setup.md`.
 2. `assemble__bowtie2`: mapping of the libraries against their assembly.
-3. Binning with CONCOCT, MaxBin2 and MetaBAT2 (`workflow/rules/assemble/binners/`), and with SemiBin2 if
-   `assemble: semibin2: run` is `"True"` in `params.yaml`.
+3. Binning with CONCOCT, MaxBin2, MetaBAT2 and SemiBin2 (`workflow/rules/assemble/binners/`). `assemble: semibin2: run:
+   "False"` in `params.yaml` leaves out SemiBin2.
 4. `assemble__magscot`: MAGScoT scores the bins of all binners by marker genes and refines them. The steps
    before its run (prodigal, hmmsearch against Pfam and TIGRFAM) follow the MAGScoT manual. The contigs in a
    refined bin get that bin in their id, the others are dropped.

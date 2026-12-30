@@ -13,12 +13,14 @@ Version 0.10.*:
     Tried on the co-assembly of the tutorial, with the pipeline's rules and script, but with a stand-in for CoverM itself,
     as its image wasn't on that computer: the counts of the three libraries add up to those of samtools. The command is
     that of quantify__coverm__contig__run, which has run with the real CoverM. Not tried: a cluster.
-0: SemiBin2 as a fourth binner, and Binette as a second tool to refine the bins. Both are choices: with the defaults, all
-    jobs have the inputs and commands of 0.9.4, so nothing runs again and no number changes. Only the reports are made
-    again, as with every version.
+0: SemiBin2 as a fourth binner, and Binette as a second tool to refine the bins. SemiBin2 runs by
+    default, also in a project whose params.yaml doesn't have the setting yet. So the bins and the MAGs change with this
+    version, and the refiner, dRep and all that uses the MAGs run again. A project that has to keep its bins sets
+    assemble: semibin2: run: "False" in its params.yaml before the next run: its jobs then have the inputs and commands
+    of 0.9.4.
 
-    SemiBin2 (2.6.2). assemble: semibin2: run: "True" in params.yaml makes it the fourth binner (default "False"). It
-    trains a model on each assembly, with the reads of all its libraries. environment takes one of its own models
+    SemiBin2 (2.6.2). It is the fourth binner unless assemble: semibin2: run is "False" in params.yaml. It trains
+    a model on each assembly, with the reads of all its libraries. environment takes one of its own models
     instead, which is much quicker, but only works for assemblies of one library; co-assemblies train their own then, and
     the log says so. extra has a seed, as each run gives other bins without one. An assembly that is too small for
     SemiBin2 has no bins of it, with a WARNING in the log. New rules: assemble__semibin2__run, assemble__semibin2 and
@@ -31,7 +33,9 @@ Version 0.10.*:
     assemble__binette. Anything but the two names stops the start.
 
     In a project that is under way: a change of the refiner runs dRep and all that uses the MAGs again. SemiBin2 needs
-    the mapped reads as BAM, which are removed after binning, so switching it on also runs CONCOCT and MetaBAT2 again.
+    the mapped reads as BAM, which are removed after binning, so CONCOCT and MetaBAT2 run again too.
+    An older config/escalation.yaml has no line for assemble__semibin2__run, which then starts with a small job, so copy
+    the line.
 
     Tried with the real tools on the small assemblies of the tutorial: SemiBin2 on a single sample with its model
     "global", and on the co-assembly after a training of one round instead of 15; MAGScoT and Binette with the bins of all

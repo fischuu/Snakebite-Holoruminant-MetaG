@@ -215,7 +215,9 @@ rule assemble__magscot__run:
     """
     input:
         contigs_to_bin=refiner_bin_table(
-            params["assemble"], _MAGSCOT_RUN / "contigs_to_bin.tsv", _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv"
+            params["assemble"],
+            _MAGSCOT_RUN / "contigs_to_bin.tsv",
+            _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv",
         ),
         markers=_MAGSCOT_RUN / "hmm.tblout",
     output:

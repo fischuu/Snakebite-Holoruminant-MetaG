@@ -183,7 +183,7 @@ bash run_Snakebite-Holoruminant-MetaG.sh assemble__semibin2
 ```
 
 `assemble__semibin2` and `assemble__binette` also run if the settings don't choose them, so you can compare the tools. The module itself
-takes the bins of SemiBin2 only with `assemble: semibin2: run: "True"` in `params.yaml`, and those of Binette only with
+leaves out the bins of SemiBin2 with `assemble: semibin2: run: "False"` in `params.yaml`, and takes those of Binette only with
 `refiner: "binette"` in `config.yaml`.
 
 Back to [Table of contents](#toc)

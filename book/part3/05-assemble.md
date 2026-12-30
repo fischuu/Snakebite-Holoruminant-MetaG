@@ -12,7 +12,7 @@ The reads of a metagenome come from thousands of organisms, all mixed. To get ge
 
 1. **Assemble.** Overlapping reads are joined into longer pieces, the contigs. At this stage, you don't know which contig belongs to which organism.
 2. **Bin.** Contigs of one organism look similar: they have a similar base composition, and a similar coverage in each sample, because the amount of an organism in a sample affects all its contigs alike. A binner uses this to sort contigs into groups, the bins.
-3. **Refine.** Binners make different mistakes. The pipeline runs three of them, or four with SemiBin2, scores all their bins, and builds the best set from all of them.
+3. **Refine.** Binners make different mistakes. The pipeline runs four of them, scores all their bins, and builds the best set from all of them.
 4. **Dereplicate.** The same species can come out of several assemblies. dRep keeps one genome per species, which gives the final catalogue.
 
 ## The flow
@@ -36,7 +36,7 @@ results/assemble/magscot/{assembly_id}.fa.gz  (refined bins)
 results/assemble/drep/dereplicated_genomes.fa.gz  (catalogue)
 ```
 
-Here `{binner}` stands for `concoct`, `maxbin2` and `metabat2`, and for `semibin2` if it is switched on. With `refiner: "binette"`, the refined bins are in `binette/` instead of `magscot/`. Note that the last steps collect all assemblies: the wildcard `{assembly_id}` disappears at dRep, and there is one catalogue in the end, however many assemblies you have.
+Here `{binner}` stands for `concoct`, `maxbin2`, `metabat2` and `semibin2`. With `refiner: "binette"`, the refined bins are in `binette/` instead of `magscot/`. Note that the last steps collect all assemblies: the wildcard `{assembly_id}` disappears at dRep, and there is one catalogue in the end, however many assemblies you have.
 
 The final target only asks for the catalogue:
 
@@ -169,7 +169,7 @@ samtools view -b -1 -F 4 -@ {threads} -o {output} {input}
 
 ## Binning
 
-All binners get the contigs and the mappings, and each produces a folder with one `.fa.gz` file per bin. Three of them always run, and SemiBin2 is a fourth that you can switch on. @sec-tool-concoct, @sec-tool-maxbin2, @sec-tool-metabat2 and @sec-tool-semibin2 explain how they differ.
+All binners get the contigs and the mappings, and each produces a folder with one `.fa.gz` file per bin. Three of them always run, and SemiBin2 is a fourth that you can switch off. @sec-tool-concoct, @sec-tool-maxbin2, @sec-tool-metabat2 and @sec-tool-semibin2 explain how they differ.
 
 These rules declare a whole folder as output with `directory()`, because nobody can know beforehand how many bins there will be.
 
@@ -241,12 +241,12 @@ SemiBin2 takes the BAM files of all libraries at once, trains a model on this as
 
 | Option | Default | Meaning |
 |--------|---------|---------|
-| `assemble: semibin2: run` | `"False"` | `"True"`: the refiner takes the bins of SemiBin2 as well |
+| `assemble: semibin2: run` | `"True"` | The refiner takes the bins of SemiBin2 as well. `"False"`: only those of the other three |
 | `assemble: semibin2: min_contig_len` | 1500 | Ignore shorter contigs |
 | `assemble: semibin2: environment` | `""` | One of SemiBin2's own models instead of training, such as `human_gut`, `soil` or `global`. It only works for assemblies of one library. The rule trains a model for the others, and says so in its log |
 | `assemble: semibin2: extra` | `"--random-seed 1"` | Further options. Without a seed, each run gives other bins |
 
-The bins of a project change with `run`, so it is off by default. For a new project we recommend it. If you switch it on in a project that has its bins already, CONCOCT and MetaBAT2 run again too, since the BAM files that they share with SemiBin2 have to be made again.
+The bins of a project change with `run`. SemiBin2 came with version 0.10, so a project that has bins from an earlier version and should keep them needs `run: "False"`. Otherwise everything from the refiner on runs again, and CONCOCT and MetaBAT2 too, since the BAM files that they share with SemiBin2 have to be made again.
 
 ## Choosing the refiner
 
@@ -300,7 +300,7 @@ This rule lists which contig is in which bin of which binner. It reads all bins 
 
 ### `assemble__magscot__add_semibin2`
 
-With `assemble: semibin2: run: "True"`, this rule adds the lines of SemiBin2's bins to that table, as `contigs_to_bin.semibin2.tsv`. It is a rule of its own so that the table of the other three stays as it was, and a project without SemiBin2 has nothing to run again.
+This rule adds the lines of SemiBin2's bins to that table, as `contigs_to_bin.semibin2.tsv`. It is a rule of its own so that the table of the other three stays as it was, and a project that switches SemiBin2 off has nothing to run again.
 
 ### `assemble__magscot__run`
 
@@ -458,7 +458,7 @@ This rule concatenates all genomes into one file, `dereplicated_genomes.fa.gz`, 
 ## Summary
 
 - Contigs are made by one assembler, and reads are mapped back to them.
-- Three binners, or four with SemiBin2, sort the contigs into bins, and MAGScoT or Binette makes the best set out of them.
+- Four binners sort the contigs into bins, and MAGScoT or Binette makes the best set out of them.
 - dRep reduces the bins of all assemblies to one catalogue, with about one genome per species.
 - The contig names carry information, and they must keep their format.
 - An assembly that allows no bins is a result: the binners and MAGScoT leave a `WARNING` in their logs and go on. Only if no assembly has any bin does dRep stop.

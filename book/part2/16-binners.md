@@ -15,7 +15,7 @@ This is why **the number of samples mapped to an assembly matters so much**. Wit
 - **Missing parts:** mobile elements and islands often have an unusual composition and coverage, so they stay out of the bin they belong to. Even a very good MAG usually lacks them.
 - **Unbinned contigs:** many contigs, particularly short ones, aren't in any bin.
 
-Each binner makes different mistakes. That's the reason the pipeline runs three, or four with SemiBin2, and uses MAGScoT or Binette to combine the results.
+Each binner makes different mistakes. That's the reason the pipeline runs four, and uses MAGScoT or Binette to combine the results.
 
 # CONCOCT {#sec-tool-concoct}
 
@@ -190,7 +190,7 @@ Kang DD, et al. (2019). MetaBAT 2: an adaptive binning algorithm for robust and 
 
 ## What it does
 
-SemiBin2 bins contigs with a neural network. For each assembly, it learns which contigs look as if they belong together, and it needs no reference genomes for this. In this pipeline, it's a fourth binner that you can switch on.
+SemiBin2 bins contigs with a neural network. For each assembly, it learns which contigs look as if they belong together, and it needs no reference genomes for this. In this pipeline, it's the fourth binner, and the only one that you can switch off.
 
 ## How it works
 
@@ -229,7 +229,7 @@ The ready-made models save the training, but they fit only their own habitat, an
 
 ## In this pipeline
 
-The rule `assemble__semibin2__run` runs `single_easy_bin`, which does all steps for one assembly, on the CPU. @sec-module-assemble shows the command and the settings. SemiBin2 has its own container, `semibin2`, and its bins count only with `assemble: semibin2: run: "True"` in `params.yaml`.
+The rule `assemble__semibin2__run` runs `single_easy_bin`, which does all steps for one assembly, on the CPU. @sec-module-assemble shows the command and the settings. SemiBin2 has its own container, `semibin2`, and `assemble: semibin2: run: "False"` in `params.yaml` leaves it out.
 
 It was tried on the two small assemblies of @sec-tutorial, on a computer that has to emulate the processor of the containers. With the model `global`, the single sample gave two bins, with 67% of its bases. After a training of one round instead of 15, the co-assembly gave three, with 59%. A full training hasn't been run there.
 

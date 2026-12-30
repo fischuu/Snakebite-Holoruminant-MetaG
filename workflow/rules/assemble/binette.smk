@@ -13,7 +13,9 @@ rule assemble__binette__run:
     input:
         contigs=CONTIGS,
         contigs_to_bin=refiner_bin_table(
-            params["assemble"], _MAGSCOT_RUN / "contigs_to_bin.tsv", _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv"
+            params["assemble"],
+            _MAGSCOT_RUN / "contigs_to_bin.tsv",
+            _MAGSCOT_RUN / "contigs_to_bin.semibin2.tsv",
         ),
         proteins=_MAGSCOT_RUN / "prodigal.faa",
         reference_data=features["databases"]["checkm2"],

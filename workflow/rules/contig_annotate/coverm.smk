@@ -69,4 +69,8 @@ rule contig_annotate__coverm__aggregate:
 rule contig_annotate__coverm:
     """Quantify the contigs of every assembly with CoverM, for every configured method"""
     input:
-        expand(CONTIG_COVERM / "{assembly_id}.{method}.tsv", assembly_id=ASSEMBLIES, method=coverm_methods("assembly")),
+        expand(
+            CONTIG_COVERM / "{assembly_id}.{method}.tsv",
+            assembly_id=ASSEMBLIES,
+            method=coverm_methods("assembly"),
+        ),

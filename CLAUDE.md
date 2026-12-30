@@ -212,11 +212,12 @@ non-conforming naming scheme has caused unexpected behavior). Use
 
 ### Binners and refiner
 
-CONCOCT, MaxBin2 and MetaBAT2 always run. SemiBin2 is the fourth binner with `assemble: semibin2: run: "True"` in `params.yaml`. `refiner`
+CONCOCT, MaxBin2 and MetaBAT2 always run, and SemiBin2 unless `assemble: semibin2: run` is `"False"` in `params.yaml`. It is on by default although it changes the bins
+of older projects, as an exception from the rule for new settings. `refiner`
 in `config.yaml` is `"magscot"` (default) or `"binette"`, and `REFINED_BINS` (`assemble/__functions__.smk`) is the path of the refined bins
 that dRep and `mag_annotate` take, whichever tool made them: use it, not `MAGSCOT`. Both refiners take the same table of bins
 (`refiner_bin_table`) and the proteins of `assemble__magscot__prodigal`. SemiBin2's bins get into the table in a rule of their own
-(`assemble__magscot__add_semibin2`), so that `assemble__magscot__merge_contig_to_bin` keeps its command and old projects don't run it again.
+(`assemble__magscot__add_semibin2`), so that `assemble__magscot__merge_contig_to_bin` keeps its command, and a project that switches SemiBin2 off runs nothing again.
 
 ### Eukaryote module
 

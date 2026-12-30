@@ -61,7 +61,7 @@ TOOLS = [
     ("eggNOG-mapper", "eggnog-mapper", "eggnog", "`mag_annotate__eggnog__run`"),
     ("eggNOG-mapper", "eggnog-mapper", "mag_annotate", "`contig_annotate`"),
     ("Proteinortho", "proteinortho", "mag_annotate", "`mag_annotate`"),
-    ("SemiBin2", "semibin", "semibin2", "`assemble`, if it is switched on"),
+    ("SemiBin2", "semibin", "semibin2", "`assemble`"),
     ("Binette", "binette", "binette", "`assemble`, with `refiner: binette`"),
     ("CheckM2", "checkm2", "binette", "Inside Binette"),
     ("Tiara", "tiara", "tiara", "`eukaryote`"),

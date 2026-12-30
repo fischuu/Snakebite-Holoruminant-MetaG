@@ -52,7 +52,10 @@ def tsv(rows):
 # ---- Configuration ----
 def configuration(root, pipeline):
     (root / "config").mkdir(parents=True)
-    shutil.copy(pipeline / "config" / "params.yaml", root / "config" / "params.yaml")
+    # Three binners here, and all four in binette_project()
+    params = (pipeline / "config" / "params.yaml").read_text()
+    assert params.count('run: "True"') == 1, "semibin2: run isn't the only such setting any more"
+    write(root, "config/params.yaml", params.replace('run: "True"', 'run: "False"'))
     shutil.copy(pipeline / "config" / ".docker.yml", root / "config" / ".docker.yml")
     write(root, "config/config.yaml", """\
 features-file: "config/features.yaml"
@@ -310,9 +313,7 @@ def binette_project(root):
     config = root / "config/config.yaml"
     config.write_text(config.read_text().replace('assembler: "metaspades"', 'assembler: "metaspades"\nrefiner: "binette"'))
     params = root / "config/params.yaml"
-    text = params.read_text()
-    assert text.count('run: "False"') == 1, "semibin2: run isn't the only such setting any more"
-    params.write_text(text.replace('run: "False"', 'run: "True"'))
+    params.write_text(params.read_text().replace('run: "False"', 'run: "True"'))
     header = ["name", "origin", "is_original", "original_name", "completeness", "contamination", "score", "checkm2_model", "size", "N50", "coding_density", "contig_count"]
     model = "Gradient Boost (General Model)"
     for assembly in ASSEMBLIES:

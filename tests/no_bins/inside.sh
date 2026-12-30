@@ -113,7 +113,7 @@ r=results/assemble/magscot/a1
 run_magscot() {  # <what the stand-in does> [no_markers]
     prepare_project a1
     mkdir -p $r
-    printf 'bin_1\ta1:bin_NA@contig_00000001\tconcoct\n' > $r/contigs_to_bin.tsv
+    printf 'bin_1\ta1:bin_NA@contig_00000001\tconcoct\n' > $r/contigs_to_bin.semibin2.tsv
     if [ "${2:-}" = no_markers ]; then : > $r/hmm.tblout; else printf 'a1:bin_NA@contig_00000001_1\tPF00380.20\t1e-30\n' > $r/hmm.tblout; fi
     MAGSCOT_DOES=$1 PATH="$PWD/stubs:$PATH" snakemake -s /pipeline/workflow/Snakefile --configfile config/config.yaml \
         --config pipeline_folder=/pipeline/ --cores 1 --retries 0 $r/magscot.refined.contig_to_bin.out \
@@ -176,19 +176,12 @@ printf '#!/usr/bin/env bash\nexec gzip "$@"\n' > stubs/pigz
 chmod +x stubs/SemiBin2 stubs/binette stubs/pigz
 s2=results/assemble/semibin2
 b=results/assemble/binette/a1
-run_new() {  # <target> <rules>, with SemiBin2 switched on and Binette as the refiner
+run_new() {  # <target> <rules>, with SemiBin2, which is on by default, and Binette as the refiner
     PATH="$PWD/stubs:$PATH" snakemake -s /pipeline/workflow/Snakefile --configfile config/config.yaml \
         --config pipeline_folder=/pipeline/ refiner=binette --cores 1 --retries 0 "$1" --allowed-rules "${@:2}" > run.log 2>&1
 }
 prepare_binning() {
     prepare_project a1
-    python3 - <<'PY'
-import re
-text = open("config/params.yaml").read()
-text, n = re.subn(r'(\n  semibin2:.*?run: )"?False"?', r'\1"True"', text, count=1, flags=re.S)
-assert n == 1, "the setting of SemiBin2 isn't where this test expects it"
-open("config/params.yaml", "w").write(text)
-PY
     mkdir -p results/assemble/metaspades $r resources/databases/checkm2/CheckM2_database
     printf '>a1:bin_NA@contig_00000001\nACGT\n' | gzip > results/assemble/metaspades/a1.fa.gz
     touch resources/databases/checkm2/CheckM2_database/uniref100.KO.1.dmnd $r/prodigal.faa

@@ -1,7 +1,7 @@
 # Why a workflow system? {#sec-why-snakemake}
 
 A metagenomics analysis isn't one program. In this pipeline, a read file passes through trimming, host removal,
-assembly, three or four binners, bin refinement, dereplication, a dozen annotation tools and quantification. That is about 170
+assembly, four binners, bin refinement, dereplication, a dozen annotation tools and quantification. That is about 170
 different steps, and most run once per sample or once per assembly, so one project easily means thousands of jobs.
 
 This chapter explains the problem a workflow system solves, and how Snakemake thinks about it. The next chapters then

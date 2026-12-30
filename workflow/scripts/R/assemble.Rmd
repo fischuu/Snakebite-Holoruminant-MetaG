@@ -51,7 +51,8 @@ count_bins <- function(binner, assembly) {
 # The refiner of this project. One set up before 0.10 has no such setting, and used MAGScoT
 refiner <- ctx$config$refiner %||% "magscot"
 refiner_name <- if (refiner == "binette") "Binette" else "MAGScoT"
-with_semibin2 <- tolower(as.character(ctx$params$assemble$semibin2$run %||% "False")) %in% c("true", "yes", "on", "1")
+# Without the setting in the project, the pipeline takes its default, which is True
+with_semibin2 <- tolower(as.character(ctx$params$assemble$semibin2$run %||% "True")) %in% c("true", "yes", "on", "1")
 binner_names <- c("MetaBAT2", "MaxBin2", "CONCOCT", if (with_semibin2) "SemiBin2")
 
 # The contigs in refined bins, with the columns binnew and contig. Binette's table has no header
