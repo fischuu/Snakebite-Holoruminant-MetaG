@@ -4,7 +4,10 @@ See "Provenance and acknowledgements" in [README.md](README.md) for how this pip
 
 ## mg_quant
 
-The module layout, the rule naming scheme and some helper code are shared with `mg_quant`
+The module layout, the rule naming scheme, some helper code, the rules for SingleM
+(`workflow/rules/read_annotate/singlem.smk`) and, in part, the rules for fastp
+(`workflow/rules/preprocess/fastp.smk`) and Kraken2
+(`workflow/rules/read_annotate/kraken2.smk`) are shared with `mg_quant`
 (https://github.com/3d-omics/mg_quant), whose main authors according to its commit history are Jorge
 Langa and Antton Alberdi. Its licence notice is reproduced here as published:
 
