@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import time
 import urllib.error
@@ -31,7 +32,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from checksums_common import DOWNLOADS, HERE, human, read_downloads, write_list  # noqa: E402
+from checksums_common import DOWNLOADS, HERE, human, read_downloads, select, write_list  # noqa: E402
 
 CHUNK = 4 << 20
 RETRIES = 10
@@ -141,20 +142,56 @@ def reporter(name, status, stop):
         say(name, "%s of %s read%s, %s/s%s" % (human(done), human(total) if total else "?", share, human(speed), files))
 
 
-def build(download, lists_dir):
-    """Download one file as a stream and write its checksum list. Returns a line for the summary."""
-    name, started, status, stop = download.name, time.time(), {}, threading.Event()
-    say(name, "started: %s" % download.url)
-    watcher = threading.Thread(target=reporter, args=(name, status, stop), daemon=True)
-    watcher.start()
-    digest = hashlib.md5()
+class TarStopped(Exception):
+    """tar ended before it had the whole archive"""
+
+
+class Tee:
+    """Reads from a stream and gives every byte to a second program too, so that tar unpacks what is being listed"""
+
+    def __init__(self, source, target):
+        self.source, self.target, self.archive_ended = source, target, False
+
+    def read(self, size=-1):
+        data = self.source.read(size)
+        if data and self.target:
+            try:
+                self.target.write(data)
+            except OSError as error:
+                if not self.archive_ended:
+                    raise TarStopped(error)
+                self.target = None  # tar has all it needs and may have gone: its exit code says how it went
+        return data
+
+    def close(self):
+        try:
+            self.target and self.target.close()
+        except OSError as error:
+            if not self.archive_ended:
+                raise TarStopped(error)
+
+
+def stream(download, status, unpack_to=None, keep=None):
+    """Read one download as a stream. Returns its size, its md5 and the entries of its checksum list.
+    With unpack_to, tar unpacks the same stream into this folder, or a plain file is saved there.
+    With keep, the download itself is saved under this name as well."""
+    name, digest = download.name, hashlib.md5()
+    copy = open(keep + ".part", "wb") if keep else None
+    if unpack_to:
+        os.makedirs(unpack_to, exist_ok=True)
     try:
         if download.is_archive:
             unpack = subprocess.Popen(decompressor(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=CHUNK)
-            problems, size = [], []
+            problems, size, extract, source = [], [], None, unpack.stdout
+            if unpack_to:
+                complaints = tempfile.TemporaryFile()
+                extract = subprocess.Popen(["tar", "-xf", "-", "-C", unpack_to], stdin=subprocess.PIPE, stderr=complaints, bufsize=CHUNK)
+                source = Tee(unpack.stdout, extract.stdin)
 
             def feed(piece):
                 digest.update(piece)
+                if copy:
+                    copy.write(piece)
                 unpack.stdin.write(piece)
 
             def download_into_decompressor():
@@ -168,44 +205,98 @@ def build(download, lists_dir):
                     except OSError:
                         pass
 
+            def said_by_tar():
+                complaints.seek(0)
+                return complaints.read().decode(errors="replace").strip()[-2000:] or "it said nothing"
+
             loader = threading.Thread(target=download_into_decompressor, daemon=True)
             loader.start()
             try:
-                entries = read_archive(unpack.stdout, status)
-                while unpack.stdout.read(CHUNK):  # the end of the archive, which tar fills with zeros
+                entries = read_archive(source, status)
+                if extract:
+                    source.archive_ended = True
+                while source.read(CHUNK):  # the end of the archive, which tar fills with zeros
                     pass
-            except BaseException:
+                if extract:
+                    source.close()
+            except BaseException as error:
                 unpack.kill()
                 loader.join()
+                if extract and isinstance(error, TarStopped):
+                    raise RuntimeError("tar stopped while unpacking into %s (exit code %d): %s" % (unpack_to, extract.wait(), said_by_tar()))
+                if extract:
+                    extract.kill()
+                    extract.wait()
                 if problems:
                     raise problems[0]
                 raise
             loader.join()
             code = unpack.wait()
             if problems:
+                if extract:
+                    extract.kill()
+                    extract.wait()
                 raise problems[0]
             if code != 0:
                 raise RuntimeError("%s ended with exit code %d" % (decompressor()[0], code))
+            if extract and extract.wait() != 0:
+                raise RuntimeError("tar couldn't unpack into %s (exit code %d): %s" % (unpack_to, extract.returncode, said_by_tar()))
             size = size[0]
         else:
-            size = fetch(download.url, name, digest.update, status)
+            saved = open(os.path.join(unpack_to, name + ".part"), "wb") if unpack_to else None
+
+            def feed(piece):
+                digest.update(piece)
+                if copy:
+                    copy.write(piece)
+                if saved:
+                    saved.write(piece)
+
+            try:
+                size = fetch(download.url, name, feed, status)
+            finally:
+                if saved:
+                    saved.close()
+            if saved:
+                os.replace(os.path.join(unpack_to, name + ".part"), os.path.join(unpack_to, name))
             entries = {name: ("f", size, digest.hexdigest(), "")}
     finally:
-        stop.set()
+        if copy:
+            copy.close()
+    if keep:
+        os.replace(keep + ".part", keep)
+    return size, digest.hexdigest(), entries
+
+
+def list_header(download, size, md5, entries, program):
     files = [entry for entry in entries.values() if entry[0] == "f"]
-    header = [
+    return [
         ("url", download.url),
         ("folder", download.folder),
         ("download_bytes", size),
-        ("download_md5", digest.hexdigest()),
+        ("download_md5", md5),
         ("files", len(files)),
         ("file_bytes", sum(entry[1] for entry in files)),
-        ("built", "%s with build_checksums.py" % date.today().isoformat()),
+        ("built", "%s with %s" % (date.today().isoformat(), program)),
     ]
+
+
+def build(download, lists_dir):
+    """Download one file as a stream and write its checksum list. Returns a line for the summary."""
+    name, started, status, stop = download.name, time.time(), {}, threading.Event()
+    say(name, "started: %s" % download.url)
+    watcher = threading.Thread(target=reporter, args=(name, status, stop), daemon=True)
+    watcher.start()
+    try:
+        size, md5, entries = stream(download, status)
+    finally:
+        stop.set()
+    files = [entry for entry in entries.values() if entry[0] == "f"]
+    header = list_header(download, size, md5, entries, "build_checksums.py")
     write_list(download.list_path(lists_dir), header, entries)
     minutes = (time.time() - started) / 60
-    say(name, "done in %.0f min: %d files, %s, download md5 %s" % (minutes, len(files), human(size), digest.hexdigest()))
-    return "%-45s %9d files  %10s  %s" % (name, len(files), human(sum(entry[1] for entry in files)), digest.hexdigest())
+    say(name, "done in %.0f min: %d files, %s, download md5 %s" % (minutes, len(files), human(size), md5))
+    return "%-45s %9d files  %10s  %s" % (name, len(files), human(sum(entry[1] for entry in files)), md5)
 
 
 def main():
@@ -217,9 +308,9 @@ def main():
     parser.add_argument("--lists", default=HERE, help="folder of the checksum lists (default: this folder)")
     args = parser.parse_args()
 
-    downloads = [d for d in read_downloads(args.downloads) if d.matches(args.names)]
+    downloads = select(read_downloads(args.downloads), args.names)
     if not downloads:
-        raise SystemExit("No download matches %s" % " ".join(args.names))
+        raise SystemExit("No downloads in %s" % args.downloads)
     todo = [d for d in downloads if args.force or not os.path.exists(d.list_path(args.lists))]
     for download in downloads:
         if download not in todo:

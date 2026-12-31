@@ -3,6 +3,7 @@
 import gzip
 import io
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOWNLOADS = os.path.join(HERE, "downloads.tsv")
@@ -28,6 +29,18 @@ class Download:
     def matches(self, wanted):
         """True for no selection, the full name, or the part after the date, such as kraken2"""
         return not wanted or any(self.name == w or self.name.endswith("." + w) for w in wanted)
+
+
+def select(downloads, wanted):
+    """The downloads that the names select, all of them without names. Stops for a name that matches none of them:
+    left out silently, a download would look built or checked when it wasn't"""
+    unknown = [w for w in wanted if not any(d.matches([w]) for d in downloads)]
+    if unknown:
+        print("No download is called %s. The names are:" % ", ".join(unknown))
+        for download in downloads:
+            print("  " + download.name)
+        sys.exit(2)
+    return [d for d in downloads if d.matches(wanted)]
 
 
 def read_downloads(path=DOWNLOADS):
