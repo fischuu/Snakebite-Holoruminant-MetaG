@@ -1,0 +1,8 @@
+# What can be run with this demo. workflow/scripts/setup_demo.py --run <name> prepares one of them, and so does the button "Demo" of
+# Snakekeeper. The first one is taken if none is chosen.
+#
+# targets          what the run script is started with
+# text             what the user reads about it
+name	targets	text
+core	reads preprocess read_annotate__diamond read_annotate__metaphlan read_annotate__nonpareil read_annotate__phyloflash read_annotate__singlem read_annotate__sylph assemble quantify contig_annotate__camper contig_annotate__diamond contig_annotate__hmmer mag_annotate__checkm2 mag_annotate__proteinortho mag_annotate__quast eukaryote	From the reads to genomes, with the annotations whose databases are small. The tools that need the large ones are left out: Bakta, DRAM, eggNOG, GTDB-Tk, HUMAnN, Kraken 2 and PhyloPhlAn, and CAMPER on the genomes, which works on the result of DRAM
+all	all eukaryote	The whole pipeline, and the module eukaryote

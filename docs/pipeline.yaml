@@ -16,12 +16,12 @@ topics: [community, function, genomes]  # What comes out. One or more of: data q
 after: []  # Pipelines whose finished project this one needs, by the name of their repository
 
 about:
-  - MetaG looks at a metagenome in three ways, and you can stop after any of them. It is also the reference for the format of all Snakebite pipelines.
+  - MetaG looks at a metagenome in three ways, and you can stop after any of them.
   - Host reads are removed first, one host genome after the other, so you can see how much each of them took.
 highlights:
   From the reads: which organisms and functions are in the sample, with ten tools that can run one by one.
   From the contigs: assembly with metaSPAdes or MEGAHIT, for one sample or several together, then genes and their functions. You can also bring your own assemblies, for example from long reads.
-  From the genomes: three binners, refined by MAGScoT and dereplicated by dRep, then quality, taxonomy and annotation of each genome.
+  From the genomes: four binners, refined by MAGScoT or Binette and dereplicated by dRep, then quality, taxonomy and annotation of each genome.
 not_for:
   - Long reads alone. Assemble them elsewhere, and bring the assemblies.
   - Amplicons such as 16S. All steps expect shotgun reads.
@@ -40,6 +40,7 @@ needs:
   - The databases of the tools that you want to use. All of them together take about 3 TB, so get only those of the modules that you need.
 links:
   Handbook (PDF, more than 450 pages): book/Snakebite-MetaG-book.pdf
+  Demo run with public data: demo/README.md
 
 # One entry for each folder in workflow/rules/. `first: true` marks the results to look at first.
 modules:
@@ -84,7 +85,7 @@ modules:
         is: Whether the sequencing was deep enough for the diversity of the sample
   assemble:
     question: Which genomes can be put together?
-    does: Assembles each sample, or samples that you group. Three binners sort the contigs into genomes, MAGScoT picks the best bins, and dRep keeps one of each genome.
+    does: Assembles each sample, or samples that you group. Four binners sort the contigs into genomes, MAGScoT or Binette picks the best bins, and dRep keeps one of each genome.
     results:
       - path: results/assemble/drep/dereplicated_genomes/
         is: One FASTA file for each genome, the catalogue for all that follows
@@ -119,13 +120,15 @@ modules:
         is: All genes with their annotation
   contig_annotate:
     question: Which genes are on the contigs, also on those that no genome got?
-    does: Predicts the genes of all contigs, compares them with databases of functions, and counts the reads on each gene.
+    does: Predicts the genes of all contigs, compares them with databases of functions, and counts the reads on each gene and each contig.
     results:
       - path: results/contig_annotate/eggnog/<assembly>/eggnog_output.emapper.annotations
         is: The functions of the genes
         first: true
       - path: results/contig_annotate/featurecounts/<assembly>/
         is: Reads on each gene, one file for each library
+      - path: results/contig_annotate/coverm/<assembly>.<method>.tsv
+        is: Reads and coverage of each contig, one column for each library
       - path: results/contig_annotate/prodigal/<assembly>/<assembly>.prodigal.fa
         is: The proteins
   eukaryote:

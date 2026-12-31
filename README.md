@@ -31,6 +31,18 @@ Information for additional tools: [Extra](https://github.com/fischuu/Pipeline-Ho
 For troubleshooting, please visit the collection of most common errors: [Troubleshooting](https://github.com/fischuu/Pipeline-Holoruminant-Meta/blob/main/docs/10-Troubleshooting.md)
 
 
+# Demo run
+
+To see the whole pipeline work before you have data of your own, there are two demos with public data: `rumen`, three cow rumen
+metagenomes, and `kombucha`, six kombucha metagenomes with yeasts and bacteria, which needs no host genomes:
+
+```bash
+python3 workflow/scripts/setup_demo.py --demo kombucha --project <new folder> --account <SLURM account> --resources <folder with the databases>
+```
+
+It downloads the reads from ENA, checks them and sets up the project folder. See [demo/README.md](demo/README.md) for the two demos, and
+the README of each for the data, what to expect and how to cite them.
+
 # Contributions
 
 List of contributing authors:
@@ -70,7 +82,9 @@ Assembly and binning:
 - [`CONCOCT`](https://github.com/BinPro/CONCOCT)
 - [`MaxBin2`](http://downloads.jbei.org/data/microbial_communities/MaxBin/MaxBin.html)
 - [`MetaBat2`](https://bitbucket.org/berkeleylab/metabat)
+- [`SemiBin2`](https://github.com/BigDataBiology/SemiBin)
 - [`MAGScoT`](https://github.com/ikmb/MAGScoT)
+- [`Binette`](https://github.com/genotoul-bioinfo/Binette)
 - [`dRep`](https://github.com/MrOlm/drep)
 
 MAG and contig annotation:
@@ -94,6 +108,7 @@ Eukaryotic contigs (opt-in):
 - [`REMAG`](https://github.com/danielzmbp/remag)
 
 
+
 # Provenance and acknowledgements
 
 This pipeline did not start from scratch. Its development for the Holoruminant project began in 2024
@@ -110,13 +125,16 @@ contributions from Raphael Eisenhofer and Amalia Toffano. We gratefully acknowle
   contain code taken directly from `mg_assembly`.
 - **The re-implementation.** Between August and November 2026 (starting with commit
   [`d3e207f`](https://github.com/fischuu/Snakebite-Holoruminant-MetaG/commit/d3e207f)) we re-implemented
-  that code. This wasn't done from scratch: it was done by a developer who knew the earlier code,
-  with AI assistance (Claude Code). The overall flow of the pipeline and the choice and order of tools
-  for assembly, binning and dereplication still follow the design of `mg_assembly`, and some rule names,
-  file names, result paths, the contig id format and individual lines remain the same or similar.
-- **Shared with `mg_quant`.** The module layout, the rule naming scheme and some helper code are shared
-  with [`mg_quant`](https://github.com/3d-omics/mg_quant), another 3D'omics workflow published under
-  the MIT licence. Its notice is reproduced in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+  most of that code. The rules for SingleM and parts of the rule for fastp are nearly unchanged; the same
+  code is in `mg_quant`, see below. The re-implementation wasn't done from scratch: it was done by a
+  developer who knew the earlier code, with AI assistance (Claude Code). The overall flow of the pipeline
+  and the choice and order of tools for assembly, binning and dereplication still follow the design of
+  `mg_assembly`, and some rule names, file names, result paths, the contig id format and individual lines
+  remain the same or similar.
+- **Shared with `mg_quant`.** The module layout, the rule naming scheme, some helper code, the rules for
+  SingleM and, in part, the rules for fastp and Kraken2 are shared with
+  [`mg_quant`](https://github.com/3d-omics/mg_quant), another 3D'omics workflow published under the MIT
+  licence. Its notice is reproduced in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Added since the fork.** metaSPAdes; the read-based tools HUMAnN, MetaPhlAn, phyloFlash, Sylph, Krona,
   DIAMOND and NCyc; the contig annotation module; MAG annotation with Bakta, CAMPER, eggNOG-mapper,
   PhyloPhlAn and Proteinortho; the eukaryote module; per-rule resource escalation; and the PDF reports.

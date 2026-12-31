@@ -37,7 +37,7 @@ rule_table() {
 render() {  # <project> <rule table given by Snakemake, or empty for the test's own>
     local project=$1 tables=${2:-} module table
     mkdir -p "$project/Rreports"
-    for module in $modules; do
+    for module in ${ONLY:-$modules}; do
         table=$(rule_table "$module")
         if [ -n "$tables" ]; then
             table=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$tables" "$module")
@@ -68,6 +68,13 @@ python3 "$here/make_project.py" "$work/full" "$pipeline"
 full=$(cd "$work/full" && pwd -P)
 render "$full"
 python3 "$here/check_project.py" synthetic "$full"
+
+echo
+echo "== The same with Binette as the refiner and SemiBin2 as the fourth binner =="
+python3 "$here/make_project.py" "$work/binette" "$pipeline" --binette
+binette=$(cd "$work/binette" && pwd -P)
+ONLY=assemble render "$binette"
+python3 "$here/check_project.py" binette "$binette"
 
 echo
 echo "== A project that hasn't run =="

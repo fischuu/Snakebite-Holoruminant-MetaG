@@ -2,6 +2,7 @@
 """Compare the tables of the module reports with what a project's files say.
 
 Usage: check_project.py synthetic <project>
+       check_project.py binette <project>
        check_project.py broken <project>
        check_project.py empty <project>
        check_project.py real <project> <expected_real.tsv>
@@ -95,6 +96,7 @@ def synthetic(project):
     bins = table(project, "assemble", "bins_per_assembly")
     asm1 = row(bins, "assembly_id", "asm1")
     check("assemble: the header of MAGScoT's file isn't a bin", asm1["magscot"], 2)
+    check("assemble: no column of a binner that didn't run", "semibin2" in asm1, False)
     check("assemble: MetaBAT2 bins", asm1["metabat2"], 2)
     check("assemble: binned share", float(asm1["binned_pct"]), 60.0)
     mapping = table(project, "assemble", "mapping_rates")
@@ -122,6 +124,10 @@ def synthetic(project):
     check("contig_annotate: genes, without comment lines", row(genes, "assembly_id", "asm1")["genes"], 3)
     counts = table(project, "contig_annotate", "featurecounts")
     check("contig_annotate: assigned reads", counts[0]["assigned"], 600)
+    coverm = table(project, "contig_annotate", "contig_coverm")
+    check("contig_annotate: CoverM, contigs with reads", [coverm[0][c] for c in ("contigs", "contigs_with_reads", "reads")], ["2", "2", "40"])
+    check("contig_annotate: CoverM, covered share of the assembly", float(coverm[0]["covered_pct"]), 50.0)
+    check("contig_annotate: CoverM, a contig without reads in another library", [coverm[1][c] for c in ("contigs_with_reads", "reads")], ["1", "20"])
     hmmer = table(project, "contig_annotate", "hmmer_hits")
     check("contig_annotate: Fe hit over its threshold", row(hmmer, "database", "fe")["proteins_over_threshold"], 1)
     check("contig_annotate: NiFe hit under its threshold", row(hmmer, "database", "nife")["proteins_over_threshold"], 0)
@@ -191,6 +197,21 @@ def broken(project):
         check(f"{module}: {name} is still there", (tables / module / "tables" / f"{name}.tsv").exists(), True)
 
 
+def binette(project):
+    """Bins refined by Binette, with SemiBin2 as the fourth binner"""
+    bins = table(project, "assemble", "bins_per_assembly")
+    asm1, asm2 = row(bins, "assembly_id", "asm1"), row(bins, "assembly_id", "asm2")
+    check("binette: refined bins", asm1["binette"], 3)
+    check("binette: SemiBin2 bins", asm1["semibin2"], 5)
+    check("binette: binned share, from a table without header", float(asm1["binned_pct"]), 80.0)
+    check("binette: an assembly where no bin was good enough", asm2["binette"], 0)
+    check("binette: no column of MAGScoT", "magscot" in asm1, False)
+    refined = table(project, "assemble", "refined_bins")
+    check("binette: only the refined bins of asm1", len(refined), 3)
+    check("binette: completeness in percent", float(row(refined, "bin", "binette_bin1")["completeness"]), 95.5)
+    check("binette: where a bin came from", row(refined, "bin", "binette_bin2")["source"], "semibin2")
+
+
 def real(project, expected_file):
     check_reports_exist(project)
     with open(expected_file) as handle:
@@ -211,6 +232,8 @@ if __name__ == "__main__":
         synthetic(sys.argv[2])
     elif sys.argv[1] == "empty":
         check_reports_exist(sys.argv[2])
+    elif sys.argv[1] == "binette":
+        binette(sys.argv[2])
     elif sys.argv[1] == "broken":
         broken(sys.argv[2])
     else:

@@ -12,7 +12,7 @@ The reads of a metagenome come from thousands of organisms, all mixed. To get ge
 
 1. **Assemble.** Overlapping reads are joined into longer pieces, the contigs. At this stage, you don't know which contig belongs to which organism.
 2. **Bin.** Contigs of one organism look similar: they have a similar base composition, and a similar coverage in each sample, because the amount of an organism in a sample affects all its contigs alike. A binner uses this to sort contigs into groups, the bins.
-3. **Refine.** Binners make different mistakes. The pipeline runs three of them, scores all their bins by marker genes, and builds the best set from all of them.
+3. **Refine.** Binners make different mistakes. The pipeline runs four of them, scores all their bins, and builds the best set from all of them.
 4. **Dereplicate.** The same species can come out of several assemblies. dRep keeps one genome per species, which gives the final catalogue.
 
 ## The flow
@@ -28,7 +28,7 @@ results/assemble/bowtie2/{assembly_id}.{sample_id}.{library_id}.cram
         │  assemble__concoct__run, assemble__maxbin2__run, assemble__metabat2__run
         ▼
 results/assemble/{binner}/{assembly_id}/*.fa.gz  (bins)
-        │  the six MAGScoT rules, see below
+        │  the six MAGScoT rules, or the rules of Binette, see below
         ▼
 results/assemble/magscot/{assembly_id}.fa.gz  (refined bins)
         │  assemble__drep__split_bins, assemble__drep__run, assemble__drep__catalogue
@@ -36,7 +36,7 @@ results/assemble/magscot/{assembly_id}.fa.gz  (refined bins)
 results/assemble/drep/dereplicated_genomes.fa.gz  (catalogue)
 ```
 
-Here `{binner}` stands for `concoct`, `maxbin2` and `metabat2`. Note that the last steps collect all assemblies: the wildcard `{assembly_id}` disappears at dRep, and there is one catalogue in the end, however many assemblies you have.
+Here `{binner}` stands for `concoct`, `maxbin2`, `metabat2` and `semibin2`. With `refiner: "binette"`, the refined bins are in `binette/` instead of `magscot/`. Note that the last steps collect all assemblies: the wildcard `{assembly_id}` disappears at dRep, and there is one catalogue in the end, however many assemblies you have.
 
 The final target only asks for the catalogue:
 
@@ -165,21 +165,22 @@ CONCOCT and MetaBAT2 need BAM files with the mapped reads only, and the mappings
 samtools view -b -1 -F 4 -@ {threads} -o {output} {input}
 ```
 
-`-F 4` leaves out the reads that didn't map, and `-1` is the fastest compression, as the file is `temp()` and goes away when both binners are done. Until version 0.6, each of the two binners made these files itself.
+`-F 4` leaves out the reads that didn't map, and `-1` is the fastest compression, as the file is `temp()` and goes away when all binners that read it are done. Until version 0.6, CONCOCT and MetaBAT2 each made these files themselves.
 
 ## Binning
 
-All three binners get the contigs and the mappings, and all three produce a folder with one `.fa.gz` file per bin. @sec-tool-concoct, @sec-tool-maxbin2 and @sec-tool-metabat2 explain how they differ.
+All binners get the contigs and the mappings, and each produces a folder with one `.fa.gz` file per bin. Three of them always run, and SemiBin2 is a fourth that you can switch off. @sec-tool-concoct, @sec-tool-maxbin2, @sec-tool-metabat2 and @sec-tool-semibin2 explain how they differ.
 
 These rules declare a whole folder as output with `directory()`, because nobody can know beforehand how many bins there will be.
 
-A small or poor assembly may not allow any bin. MetaBAT2 then simply writes none, but MaxBin2 and CONCOCT stop with an error. The rules catch exactly these cases, as they're a result and not a problem: the folder stays empty, the log has a line that starts with `WARNING`, and the pipeline goes on. Every other error still stops the rule. So one poor assembly doesn't stop a whole project, and its other binners and assemblies still count.
+A small or poor assembly may not allow any bin. MetaBAT2 then simply writes none, but MaxBin2, CONCOCT and SemiBin2 stop with an error. The rules catch exactly these cases, as they're a result and not a problem: the folder stays empty, the log has a line that starts with `WARNING`, and the pipeline goes on. Every other error still stops the rule. So one poor assembly doesn't stop a whole project, and its other binners and assemblies still count.
 
 | Binner | When it can't bin | What the rule does |
 |--------|-------------------|--------------------|
 | MaxBin2 | No contig has `min_contig_len` or more (FragGeneScan then gets nothing), or it finds too few marker genes to start | Checks the length first, and accepts the message about marker genes. Since MaxBin2 ends with 0 after some errors, such as a missing file, success needs its summary file |
 | CONCOCT | Fewer than two pieces of 1,000 bp or more | Accepts this message in CONCOCT's own log, and shows the log |
 | MetaBAT2 | Writes no bin, without an error | Only writes the warning |
+| SemiBin2 | The assembly is empty, has fewer than four contigs of `min_contig_len`, or none that is long enough to learn from | Accepts these messages |
 
 ### `assemble__concoct__run`
 
@@ -194,7 +195,7 @@ The rule follows the steps of CONCOCT's manual:
 
 At the end only the bins remain. Note the expression `<(zcat {input.contigs})`, which hands the uncompressed contigs to a tool that wants a file name, without writing them to the disk.
 
-The target is `assemble__concoct`. This rule is the only one of the three with its own container, `docker["concoct"]`.
+The target is `assemble__concoct`. CONCOCT has its own container, `docker["concoct"]`.
 
 ### `assemble__maxbin2__run`
 
@@ -227,6 +228,39 @@ MetaBAT2 uses one depth per contig and library, so it gains the most from having
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `assemble: metabat: min_contig_len` | 1500 | Ignore shorter contigs. MetaBAT2 doesn't accept less than 1500 |
+
+### `assemble__semibin2__run`
+
+```bash
+SemiBin2 single_easy_bin -i {input.contigs} -b "${{bams[@]}}" -o "$work/out" \
+    --min-len {params.settings[min_contig_len]} --threads {threads} --engine cpu --compression gz \
+    --tmpdir "$work/tmp" ${{environment:+--environment "$environment"}} {params.settings[extra]} || status=$?
+```
+
+SemiBin2 takes the BAM files of all libraries at once, trains a model on this assembly, and bins with it. It works in a folder of the job's own, and only the bins get into the results. SemiBin2 lets only the owner read its files, so the rule writes them anew, and they get the usual rights of the project. The target is `assemble__semibin2`, which also works while `run` is `"False"`, if you want to look at its bins first.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `assemble: semibin2: run` | `"True"` | The refiner takes the bins of SemiBin2 as well. `"False"`: only those of the other three |
+| `assemble: semibin2: min_contig_len` | 1500 | Ignore shorter contigs |
+| `assemble: semibin2: environment` | `""` | One of SemiBin2's own models instead of training, such as `human_gut`, `soil` or `global`. It only works for assemblies of one library. The rule trains a model for the others, and says so in its log |
+| `assemble: semibin2: extra` | `"--random-seed 1"` | Further options. Without a seed, each run gives other bins |
+
+The bins of a project change with `run`. SemiBin2 came with version 0.10, so a project that has bins from an earlier version and should keep them needs `run: "False"`. Otherwise everything from the refiner on runs again, and CONCOCT and MetaBAT2 too, since the BAM files that they share with SemiBin2 have to be made again.
+
+## Choosing the refiner
+
+`refiner` in `config.yaml` decides which tool makes one set of bins out of those of all binners, in the same way as `assembler` decides who makes the contigs. Only the chosen one runs.
+
+| | MAGScoT (`"magscot"`, the default) | Binette (`"binette"`) |
+|---|---|---|
+| Judges bins by | 120 bacterial and 53 archaeal marker genes | CheckM2, a machine learning model on all genes |
+| New bins from overlapping ones | Merges those that share markers | Also takes what is common to them, and what is in one of them only |
+| Needs | Two small sets of profiles | The database of CheckM2, about 3 GB |
+| Drops bins | Under 50% complete | Under 40% complete, or over 10% contaminated |
+| Results | `results/assemble/magscot/` | `results/assemble/binette/` |
+
+All later rules read the refined bins through the constant `REFINED_BINS`, `results/assemble/<refiner>/{assembly_id}.fa.gz`, and so don't care which tool made them. The functions `refiner_folder` and `refiner_bin_table` choose the folder, and the table of bins with or without SemiBin2.
 
 ## Refining: MAGScoT
 
@@ -264,6 +298,10 @@ This rule brings both results into the format MAGScoT wants: protein, marker and
 
 This rule lists which contig is in which bin of which binner. It reads all bins with `zcat`, and writes one line per contig: bin, contig, binner.
 
+### `assemble__magscot__add_semibin2`
+
+This rule adds the lines of SemiBin2's bins to that table, as `contigs_to_bin.semibin2.tsv`. It is a rule of its own so that the table of the other three stays as it was, and a project that switches SemiBin2 off has nothing to run again.
+
 ### `assemble__magscot__run`
 
 ```bash
@@ -287,12 +325,12 @@ A poor assembly is a result and not a problem, and one bad assembly may not stop
 | Only one binner found bins | MAGScoT says "Only output from one binning" and only scores |
 | Fewer contigs in bins than bins | MAGScoT says so and ends |
 
-MAGScoT ends with 0 in the last three cases, so the rule reads MAGScoT's messages in its own log to tell them apart. Everything else stops the rule: an error of R, and a table that MAGScoT refuses with "Aborting execution". Until version 0.6, the rule ended with `|| echo "MAGScoT failed, most likely no viable bins"`, which took every failure for an assembly without bins and hid real errors. `tests/no_bins/run_test.sh` tests all these cases with a stand-in for MAGScoT.
+MAGScoT ends with 0 in the last three cases, so the rule reads MAGScoT's messages in its own log to tell them apart. Everything else stops the rule: an error of R, and a table that MAGScoT refuses with "Aborting execution". Until version 0.6, the rule ended with `|| echo "MAGScoT failed, most likely no viable bins"`, which took every failure for an assembly without bins and hid real errors. `tests/no_bins/run_test.sh` tests all these cases with a stand-in for MAGScoT, and `tests/magscot/run_test.sh` tests the merging of the real script.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `assemble: magscot: threshold` | `"0.5"` | Minimum completeness of a bin, as a fraction |
-| `assemble: magscot: extra` | `"--n_iter=1"` | Further options. Here, one round of merging. The default of 2 crashed on real data when a round had only one candidate bin, as @sec-tool-magscot explains |
+| `assemble: magscot: extra` | `"--n_iter=1"` | Further options. Here, one round of merging. MAGScoT's own default is 2. See @sec-tool-magscot for the crash that this setting once avoided |
 
 MAGScoT's script comes with the pipeline, in `workflow/scripts/MAGScoT/`.
 
@@ -306,6 +344,35 @@ ERR2019410:bin_00012@contig_00000001   after
 ```
 
 Contigs without a bin are dropped here, and they don't go on to the catalogue. The target of the whole section is `assemble__magscot`.
+
+## Refining: Binette
+
+### `assemble__binette__run`
+
+```bash
+awk -F '\t' -v OFS='\t' -v folder="$work" '{{ print $2, $1 > (folder "/" $3 ".tsv") }}' {input.contigs_to_bin}
+binette --contig2bin_tables "$work"/*.tsv --contigs {input.contigs} --proteins {input.proteins} \
+    --checkm2_db {input.reference_data} --outdir {params.folder} --threads {threads} \
+    --min_completeness {params.settings[min_completeness]} \
+    --max_contamination {params.settings[max_contamination]} \
+    --contamination_weight {params.settings[contamination_weight]} \
+    --no-write-fasta-bins --no-progress --force {params.settings[extra]}
+```
+
+Binette takes the same table of bins as MAGScoT, which the `awk` splits into one file per binner, and the same proteins, so `assemble__magscot__merge_contig_to_bin` and `assemble__magscot__prodigal` run for it too. @sec-tool-binette explains the method.
+
+What Binette has computed stays in `temporary_files/` after a failure, and the next attempt goes on from there. `--force` lets it start over if the bins have changed since. Without any bin, the rule writes empty tables and a `WARNING`, and if no bin is good enough, the log says that too.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `assemble: binette: min_completeness` | 40 | Minimum completeness of a bin, in percent |
+| `assemble: binette: max_contamination` | 10 | Maximum contamination of a bin, in percent |
+| `assemble: binette: contamination_weight` | 2 | The score is completeness minus this times contamination |
+| `assemble: binette: extra` | `""` | Further options, such as `--low_mem` |
+
+### `assemble__binette__label_contigs`
+
+This rule does the same as `assemble__magscot__label_contigs`, with the same script: `binette_bin1` becomes `bin_000001` in the names of the contigs. The target is `assemble__binette`.
 
 ## Dereplicating: dRep
 
@@ -370,9 +437,10 @@ This rule concatenates all genomes into one file, `dereplicated_genomes.fa.gz`, 
 | `{assembler}/{assembly_id}.fa.gz` | The contigs |
 | `{assembler}/{assembly_id}.tar.gz` | The working folder of the assembler |
 | `bowtie2/{assembly_id}.{sample}.{library}.cram` | The mapping |
-| `concoct/`, `maxbin2/`, `metabat2/` | The bins of each binner |
+| `concoct/`, `maxbin2/`, `metabat2/`, `semibin2/` | The bins of each binner |
 | `magscot/{assembly_id}/magscot.refined.out` | The refined bins with their scores |
 | `magscot/{assembly_id}.fa.gz` | The contigs in refined bins |
+| `binette/` | With `refiner: "binette"`: the same, with the quality of the bins in `{assembly_id}/final_bins_quality_reports.tsv` |
 | `drep/dereplicated_genomes/` | One FASTA per genome |
 | `drep/dereplicated_genomes.fa.gz` | The MAG catalogue |
 
@@ -380,7 +448,7 @@ This rule concatenates all genomes into one file, `dereplicated_genomes.fa.gz`, 
 
 1. **Assembly:** how many contigs over 1500 bases, and how long are they? @sec-tool-quast explains the numbers.
 2. **Mapping rate:** how many clean reads map back to their assembly? If only a small share does, much of the community isn't assembled.
-3. **MAGScoT logs:** did every assembly give bins?
+3. **Logs of the refiner:** did every assembly give bins?
 4. **dRep:** how many genomes came in, and how many are left?
 
 ## Real output
@@ -390,7 +458,7 @@ This rule concatenates all genomes into one file, `dereplicated_genomes.fa.gz`, 
 ## Summary
 
 - Contigs are made by one assembler, and reads are mapped back to them.
-- Three binners sort the contigs into bins, and MAGScoT makes the best set out of them.
+- Four binners sort the contigs into bins, and MAGScoT or Binette makes the best set out of them.
 - dRep reduces the bins of all assemblies to one catalogue, with about one genome per species.
 - The contig names carry information, and they must keep their format.
 - An assembly that allows no bins is a result: the binners and MAGScoT leave a `WARNING` in their logs and go on. Only if no assembly has any bin does dRep stop.

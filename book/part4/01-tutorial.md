@@ -4,7 +4,7 @@ This part runs the pipeline on real data, and it shows what comes out and how to
 
 ::: {.callout-note}
 ## Where the output in this part comes from
-All the output here is real. It comes from the pipeline's own rules, with the real tools in their containers, on **1 million read pairs per sample**. That's about a sixtieth of the data, on a computer with only Docker and 8 GB of memory. It's enough to see every file and to read every table, but the biology is thin, as you'll see. The numbers of MaxBin2, Nonpareil and all that follows from the genome catalogue come from before version 0.4.74, whose fixes change them. This part will get them from a new run.
+All the output here is real. It comes from the pipeline's own rules, with the real tools in their containers, on **1 million read pairs per sample**. That's about a sixtieth of the data, on a computer with only Docker and 8 GB of memory. It's enough to see every file and to read every table, but the biology is thin, as you'll see. The numbers of MaxBin2, Nonpareil and all that follows from the genome catalogue come from before version 0.4.74, whose fixes change them. This part will get them from a new run. It's also from the time before SemiBin2, so there are three binners here.
 
 Most tools ran there with the pipeline's own rules, also metaSPAdes in a copy of the project. Three of them used a smaller database than a real run does, and the text says so each time: Kraken2 with the Standard-8 database, Bakta with its light database, and sylph with a database of only the run's own genome. FastQC ran on a native Java, as emulation made it too slow. @sec-tutorial-waiting lists what still needs the complete run on a cluster, and those sections will be added from it.
 :::
@@ -44,6 +44,23 @@ for stage in reads reference preprocess read_annotate assemble quantify contig_a
     bash $PIPELINE/tests/real_run/run_stage.sh "$stage" || break
 done
 ```
+
+### As the demo
+
+The same three samples are the demo `rumen` of the pipeline, in `demo/rumen/`. One command on a login node makes the project folder, downloads the first 10 million read pairs of each file straight from ENA, checks them, and writes the sample sheet:
+
+```bash
+python3 workflow/scripts/setup_demo.py --list --demo rumen
+python3 workflow/scripts/setup_demo.py \
+    --demo rumen \
+    --project /scratch/project_XXXXXXX/MetaG_demo \
+    --account project_XXXXXXX \
+    --resources /scratch/project_XXXXXXX/RESOURCES/resources
+```
+
+It starts nothing, and ends with the databases that are missing and the commands to go on with. With `--databases` it downloads these too, for the run that `--run` names: `core` needs about 50 GB, `all` more than 1 TB. In Snakekeeper, the button **Demo** does all of this and starts the run. The demo is the way for a first look, with the settings of any project, and `tests/real_run/` above is the way to try every tool and to compare the results with those of this chapter. `demo/rumen/README.md` says how to cite the data. ENA names no publication for the study, so cite its accession, `PRJEB21508`.
+
+There is a second demo, `kombucha`: six kombucha metagenomes, in which a yeast has up to half of the reads. It needs no host genomes, has fewer reads, and is the one to take for the module `eukaryote`. This chapter doesn't follow it. `demo/kombucha/README.md` describes it.
 
 ### With only Docker
 

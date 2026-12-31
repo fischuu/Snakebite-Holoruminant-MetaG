@@ -1,7 +1,7 @@
 # CHANGELOG
 ##############
 
-Version 0.9.*:
+Version 0.10.*:
 -----------
 2: New: one command gets the databases, and the first checksum lists are there.
     python3 resources/checksums/get_resources.py, run where resources/ is to be, reads every download of
@@ -34,6 +34,96 @@ Version 0.9.*:
     print the names there are. The two files of eggNOG 7 keep their ending in the name, such as
     eggnog7_20251223_proteins.dmnd. The test had asked for such a name without it, and passed for the wrong reason.
     Nothing in workflow/ or config/ changed, so nothing runs again.
+1: New: CoverM for the contigs of the assemblies, next to featureCounts, which counts the reads in their genes. The rules
+    contig_annotate__coverm__run and contig_annotate__coverm__aggregate do what quantify does for the contigs of the MAG
+    catalogue, for each assembly and the libraries that belong to it, so contigs that are in no MAG have numbers too. The
+    tables are results/contig_annotate/coverm/<assembly>.<method>.tsv, with a column per library. contig_annotate:
+    coverm in params.yaml has the methods and which reads count, with the defaults of quantify: coverm: contig. It is part
+    of contig_annotate, so a finished project gets these new jobs with the next run, and no other job runs again. New
+    target: contig_annotate__coverm. The report of contig_annotate has a section on it.
+    Tried on the co-assembly of the tutorial, with the pipeline's rules and script, but with a stand-in for CoverM itself,
+    as its image wasn't on that computer: the counts of the three libraries add up to those of samtools. The command is
+    that of quantify__coverm__contig__run, which has run with the real CoverM. Not tried: a cluster.
+0: SemiBin2 as a fourth binner, and Binette as a second tool to refine the bins. SemiBin2 runs by
+    default, also in a project whose params.yaml doesn't have the setting yet. So the bins and the MAGs change with this
+    version, and the refiner, dRep and all that uses the MAGs run again. A project that has to keep its bins sets
+    assemble: semibin2: run: "False" in its params.yaml before the next run: its jobs then have the inputs and commands
+    of 0.9.4.
+
+    SemiBin2 (2.6.2). It is the fourth binner unless assemble: semibin2: run is "False" in params.yaml. It trains
+    a model on each assembly, with the reads of all its libraries. environment takes one of its own models
+    instead, which is much quicker, but only works for assemblies of one library; co-assemblies train their own then, and
+    the log says so. extra has a seed, as each run gives other bins without one. An assembly that is too small for
+    SemiBin2 has no bins of it, with a WARNING in the log. New rules: assemble__semibin2__run, assemble__semibin2 and
+    assemble__magscot__add_semibin2, which adds its bins to the table of the other three.
+
+    Binette (1.4.1). refiner in config.yaml chooses who makes one set of bins out of those of all binners: "magscot", the
+    default, or "binette", which combines overlapping bins too, but judges them with CheckM2 instead of marker genes. It
+    needs the database of CheckM2, and has its settings in assemble: binette in params.yaml. dRep, Bakta and DRAM on the
+    bins take the bins of the chosen refiner. New rules: assemble__binette__run, assemble__binette__label_contigs and
+    assemble__binette. Anything but the two names stops the start.
+
+    In a project that is under way: a change of the refiner runs dRep and all that uses the MAGs again. SemiBin2 needs
+    the mapped reads as BAM, which are removed after binning, so CONCOCT and MetaBAT2 run again too.
+    An older config/escalation.yaml has no line for assemble__semibin2__run, which then starts with a small job, so copy
+    the line.
+
+    Tried with the real tools on the small assemblies of the tutorial: SemiBin2 on a single sample with its model
+    "global", and on the co-assembly after a training of one round instead of 15; MAGScoT and Binette with the bins of all
+    four binners, and Binette also with those of one binner. Binette had a small stand-in for the database of CheckM2, so
+    its numbers mean nothing. tests/no_bins has the cases without bins, with stand-ins for both tools.
+    Not tried: the real database of CheckM2 with Binette, a full training of SemiBin2, and a cluster.
+
+Version 0.9.*:
+-----------
+4: Fixed: MAGScoT stopped with "Join columns in `x` must be present in the data" for an assembly in which no two bins overlap
+   enough to be merged. This is a mistake in MAGScoT itself: it has a check for this case, but only after the lines that fail.
+   It could happen in the first round of merging already, so --n_iter=1, which the rule's message suggests, didn't help. Our
+   copy of MAGScoT.R now ends the merging there and goes on with the bins of the binners, as --skip_merge_bins would. Results
+   that exist don't change, and nothing runs again. The message of assemble__magscot__run stays as it is for now, as a
+   changed command would make Snakemake run MAGScoT again in every project. New test: tests/magscot/run_test.sh, with the real
+   script on made-up bins. Also run on the tables of the tutorial's assemblies: the same bins as before. Not yet run in the
+   container of the pipeline or on a cluster.
+3: New: the demo can be set up with one button in Snakekeeper, which also downloads what is needed and starts the run. For this,
+   runs.tsv of each demo names what can be run: core (from the reads to genomes, with the tools whose databases are small) and all
+   (the whole pipeline and the module eukaryote). databases.tsv names the databases of each run with their addresses: about 50 GB
+   for core and 1.1 TB for all. The Kraken 2 and GTDB-Tk databases in it come from their official places, and the others from the
+   archives of docs/02-Installation.md. setup_demo.py has --run <name>, --databases (downloads those that are missing, into the
+   folder of --resources if one is given) and --json (what there is, for programs). A download that broke now goes on in the
+   middle of the file. A path with a / at its end in features.yaml, such as that of DRAM, was never reported as missing, and is
+   now.
+2: A second demo, kombucha, and the first one is now called rumen. demo/kombucha/ names six kombucha metagenomes (ENA
+    study PRJNA833075, runs SRR19040798, SRR19040808, SRR19040832, SRR19040843, SRR19040847 and SRR19040851; Landis et
+    al. 2022, mSystems), taken whole: 12 files, 3.1 GB, 21 million read pairs. A yeast, mostly Brettanomyces
+    bruxellensis, has 5 to 49% of the reads by the look at each run that NCBI publishes, next to acetic acid bacteria.
+    So the module eukaryote has something to find, which the rumen samples can't show, and Snakebite-MetaFungi gets a
+    demo with fungi on top of it. The demo empties hosts in config/features.yaml, as kombucha has no host, so it needs
+    no host genome.
+    With two demos, each has its folder: demo/rumen/ is what demo/ was, and demo/README.md lists both. So the script
+    wants the name: python3 workflow/scripts/setup_demo.py --demo kombucha --project <new folder>, or --demo rumen.
+    The tutorial of the book, README.md, docs/04-Usage.md and tests/real_run/README.md say so.
+    Tried: the sizes and checksums of the 12 files agree with ENA, the citation with Crossref, and the paper names the
+    study under "Data availability". The first 20,000 reads of two runs were read for their length and adapters. The
+    test sets up a project with each demo, without the downloads. No rule has run on the kombucha data.
+    Nothing in workflow/rules/ or config/ changed, so nothing runs again.
+1: New: a demo run. demo/ names a fixed public dataset that goes through the whole pipeline: three cow rumen
+    metagenomes of the Ruminomics project (ENA study PRJEB21508, runs ERR2019410, ERR2019412 and ERR2019415), with
+    the first 10 million read pairs of each. These are the example data that tests/real_run/ and the tutorial of the
+    book use already, now taken straight from ENA.
+    python3 workflow/scripts/setup_demo.py --project <new folder> makes the project folder as for any project,
+    downloads the files of demo/files.tsv where it is called, so on a login node, checks each against its checksum,
+    writes the sample sheet, links existing databases with --resources, and says what is missing and how to go on.
+    Each file gets five attempts with growing pauses, as ENA refuses a connection now and then, and a download
+    that broke goes on with a second call. --list only shows what would come. Nothing is a rule, as
+    compute nodes may have no network. demo/README.md says what the data are, what to expect and how to cite them,
+    and the script prints the citation.
+    The script and its test (tests/functions/test_demo.py) are the same in all Snakebite pipelines, and each has its
+    own demo/. The test also sets up a project with the pipeline's demo, without the downloads.
+    Tried: the script's functions one by one, with planted files. The checksums of the first 10 million pairs are
+    those of the subsets that the earlier tests ran with, and the script's functions get the same from ENA's files.
+    One of these streams from ENA had other content once, and the right one at the repeat: the script takes no such
+    file, and tries again. A whole run of the demo on a cluster is still to come.
+    Nothing in workflow/rules/ or config/ changed, so nothing runs again.
 0: Host removal in one stream, Kraken2 in batches, and two settings for the analysis: CheckM2 for dRep, --meta for
     Bakta. With the defaults, the numbers stay those of 0.8.
 

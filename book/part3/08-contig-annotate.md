@@ -1,6 +1,6 @@
 # Module `contig_annotate` {#sec-module-contig-annotate}
 
-The module `mag_annotate` annotates genomes. But binning loses a lot: most contigs of a complex community never end up in a bin, and they would be missing from any analysis that starts at the catalogue. This module looks at **all contigs of each assembly**. It predicts their genes, annotates them, and counts how many reads hit each gene. This gives you a view of the functions of the whole community, whichever organism they belong to.
+The module `mag_annotate` annotates genomes. But binning loses a lot: most contigs of a complex community never end up in a bin, and they would be missing from any analysis that starts at the catalogue. This module looks at **all contigs of each assembly**. It predicts their genes, annotates them, and counts how many reads hit each gene and each contig. This gives you a view of the functions of the whole community, whichever organism they belong to.
 
 ```bash
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate
@@ -19,6 +19,7 @@ results/contig_annotate/prodigal/{assembly_id}/{assembly_id}.prodigal.fa   (prot
 results/contig_annotate/prodigal/{assembly_id}/{assembly_id}.prodigal.gtf  (positions)
         │
         ├── contig_annotate__featurecounts__run      counts per gene
+        ├── contig_annotate__coverm__run             counts and coverage per contig
         ├── contig_annotate__eggnog                  orthologs and functions
         ├── contig_annotate__eggnog7__run            eggNOG version 7
         ├── contig_annotate__camper__annotate        polyphenol genes
@@ -115,6 +116,33 @@ featureCounts -p -T {threads} -F GFF3 \
 
 This counts the read pairs that fall on each gene, per library and assembly. @sec-tool-featurecounts explains the options. Only libraries that belong to an assembly are counted against it. `contig_annotate__featurecounts` is the target.
 
+## Counting reads per contig
+
+featureCounts only sees the reads that fall on a gene. CoverM looks at the whole contig, with or without genes, and it also says how much of it is covered. @sec-tool-coverm explains the tool and its measures.
+
+### `contig_annotate__coverm__run`
+
+```bash
+samtools view -u -F 4 {input} \
+    | coverm contig -b /dev/stdin -m {params.methods} {params.filters} \
+    > {output}
+```
+
+It's the command of `quantify__coverm__contig__run` in @sec-module-quantify, on another alignment: there, the reads were mapped to the MAG catalogue, and here to the assembly itself. So this rule has numbers for contigs that are in no MAG as well. It runs once for each library that belongs to an assembly, and reads the CRAM or BAM file of `assemble__bowtie2__map` directly.
+
+### `contig_annotate__coverm__aggregate`
+
+This rule runs once per assembly and method, and joins the libraries of the assembly into one table with `workflow/scripts/coverm_wide_table.R`, the script that `quantify` uses. A table can't have several assemblies, as each has contigs of its own. `contig_annotate__coverm` is the target.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `contig_annotate: coverm: methods` | `count`, `covered_bases`, `length`, `tpm` | Which measures to compute, each gives its own table |
+| `contig_annotate: coverm: proper_pairs_only` | `true` | Count only reads whose mate maps as expected |
+| `contig_annotate: coverm: min_read_percent_identity` | 0 | Count only reads of which at least this percentage of the aligned bases match. 0: no limit |
+| `contig_annotate: coverm: min_read_aligned_percent` | 0 | Count only reads of which at least this percentage is aligned. 0: no limit |
+
+**The two counts aren't the same thing.** featureCounts counts read pairs on genes, and CoverM counts single reads on contigs. So don't compare the numbers of one with those of the other.
+
 ## Other annotations
 
 ### `contig_annotate__camper__annotate`
@@ -162,6 +190,7 @@ If you add your own profiles, set a score for them that makes sense, as 10.0 is 
 | `prodigal/{assembly_id}/{assembly_id}.prodigal.fa` | The proteins |
 | `prodigal/{assembly_id}/{assembly_id}.prodigal.gtf` | Their positions |
 | `featurecounts/{assembly_id}/{assembly_id}_{sample}.{library}.prodigal_fc.txt` | Reads per gene |
+| `coverm/{assembly_id}.{method}.tsv` | Reads per contig, with a column per library |
 | `eggnog/{assembly_id}/eggnog_output.emapper.annotations` | The function of each gene |
 | `eggnog7/{assembly_id}/{assembly_id}.eggnog.tsv.gz` | The same from eggNOG 7 |
 | `camper/{assembly_id}/annotations.tsv` | Polyphenol genes |
@@ -177,6 +206,6 @@ To get the amount of a function in a sample, you join two tables: the annotation
 ## Summary
 
 - This module works on all contigs of each assembly, whether binned or not.
-- Prodigal finds the genes, and featureCounts counts the reads on them.
+- Prodigal finds the genes, and featureCounts counts the reads on them. CoverM counts the reads on whole contigs.
 - The proteins are cut into chunks for eggNOG-mapper, which is why the pipeline needs a checkpoint here.
 - The chunks share a copy of the database on the node, and a lock with `flock` and a counter keep them from getting in each other's way.

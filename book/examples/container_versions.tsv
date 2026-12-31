@@ -179,3 +179,14 @@ camper	fischuu/hrp_camper:0.1	camper_dram	1.0.13
 report	rocker/verse:4.4.2	R	4.4.2
 report	rocker/verse:4.4.2	rmarkdown	2.29
 report	rocker/verse:4.4.2	ggplot2	3.5.1
+semibin2	quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0	hmmer	3.4
+semibin2	quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0	prodigal	2.6.3
+semibin2	quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0	python	3.15.2
+semibin2	quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0	samtools	1.8
+semibin2	quay.io/biocontainers/semibin:2.6.2--pyhdfd78af_0	semibin	2.6.2
+binette	quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0	binette	1.4.1
+binette	quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0	checkm2	1.1.0
+binette	quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0	diamond	2.2.8
+binette	quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0	prodigal	2.6.3
+binette	quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0	pyrodigal	3.7.1
+binette	quay.io/biocontainers/binette:1.4.1--pyhdfd78af_0	python	3.12.15

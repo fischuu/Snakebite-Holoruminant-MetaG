@@ -160,6 +160,8 @@ if(is.null(opt$skip_merge_bins) == F | is.null(opt$score_only) == F | opt$n_iter
     
     ## get contig information for merged bins and calculate their hashes
     bisco_out = binmatch %>% do.call("rbind",.) %>% distinct_at(.vars=c("bin_a","bin_b"), .keep_all=T) %>% filter(shared_markers >= min_markers) %>% mutate(bin=paste0(paste0("MAGScoT_",it,"_"), seq_along(shared_markers)))
+    ## Changed in this pipeline (2026-12-30): without overlaps, the next lines would stop with an error in left_join()
+    if(nrow(bisco_out)==0){cat("\nExiting bin merging, no (more) overlaps found\n"); break}
     contig_to_bin_bisco_it = bisco_out %>%	apply(., 1, function(x) contig_to_bin %>% filter(bin %in% c(x[2], x[3])) %>%
                                                    mutate(bin=x[6], set=paste0("MAGScoT_",it)) %>% distinct_at(.vars=c("bin","contig"), .keep_all=T)) %>% do.call("rbind", .) %>% data.frame(row.names=NULL)
     binhashes_bisco = contig_to_bin_bisco_it %>% left_join(contig_to_bin_unique, by="contig") %>% group_by(bin) %>% 

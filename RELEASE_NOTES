@@ -1,3 +1,24 @@
+# Version 0.10.0
+################################################################################
+
+SemiBin2 is a fourth binner, and Binette can refine the bins instead of MAGScoT. SemiBin2 runs by default, so the bins
+and the MAGs change.
+
+What you do in a project that is under way:
+- To keep its bins, add this to assemble: in its params.yaml BEFORE the next run. Nothing of the binning runs again then:
+
+      semibin2:
+        run: "False"
+
+- Otherwise CONCOCT, MetaBAT2, the refiner, dRep and all that uses the MAGs run again, now with four binners. Copy the
+  line of assemble__semibin2__run from config/escalation.yaml to that of the project, as it needs more than a small job.
+
+refiner: "binette" in config.yaml chooses Binette. MAGScoT stays the default. Binette needs the database of CheckM2
+(checkm2 in features.yaml), and a change of the refiner runs dRep and all that uses the MAGs again.
+
+From 0.10.1 on, contig_annotate also runs CoverM on the contigs of every assembly. In a finished project these are new
+jobs, one per assembly and library, and they run nothing else again. The tables are in results/contig_annotate/coverm/.
+
 # Version 0.9.0
 ################################################################################
 

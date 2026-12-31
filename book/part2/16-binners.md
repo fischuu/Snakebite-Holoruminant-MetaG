@@ -15,13 +15,13 @@ This is why **the number of samples mapped to an assembly matters so much**. Wit
 - **Missing parts:** mobile elements and islands often have an unusual composition and coverage, so they stay out of the bin they belong to. Even a very good MAG usually lacks them.
 - **Unbinned contigs:** many contigs, particularly short ones, aren't in any bin.
 
-Each binner makes different mistakes. That's the reason the pipeline runs three, and uses MAGScoT to combine the results.
+Each binner makes different mistakes. That's the reason the pipeline runs four, and uses MAGScoT or Binette to combine the results.
 
 # CONCOCT {#sec-tool-concoct}
 
 ## What it does
 
-CONCOCT clusters contigs by composition and coverage, using a statistical model. It's the first of the three binners of this pipeline.
+CONCOCT clusters contigs by composition and coverage, using a statistical model. It's the first of the binners of this pipeline.
 
 ## How it works
 
@@ -55,7 +55,7 @@ Use it as one voice among several. It tends to work best with many samples, and 
 
 ## In this pipeline
 
-The rule `assemble__concoct__run` follows the steps of the manual, as @sec-module-assemble describes, and it keeps only the bins. It's the only binner with its own container, `hrp_concoct`.
+The rule `assemble__concoct__run` follows the steps of the manual, as @sec-module-assemble describes, and it keeps only the bins. It has its own container, `hrp_concoct`.
 
 The rule uses the default settings of CONCOCT, and it doesn't filter bins by size. Small bins are filtered out later on, by MAGScoT.
 
@@ -127,7 +127,7 @@ The rest of the rule renames the bins to `.fa` and compresses them. Other files 
 ## Pitfalls
 
 - **Few marker genes.** With a small assembly, it may find too few marker genes to start, and it then stops with "the dataset cannot be binned". On small test data, this is what to expect. The rule takes this as "no bins" for this assembly and goes on, and also when no contig is long enough. Before version 0.6.6, this stopped the pipeline.
-- **Long run time.** On large assemblies, MaxBin2 can be the slowest of the three.
+- **Long run time.** On large assemblies, MaxBin2 can be slower than CONCOCT and MetaBAT2.
 - **Jobs at the same time.** MaxBin2 writes a file named after the current second into the folder it runs in. Two runs that start in the same second in the same folder get in each other's way, and one stops with "Cannot run Bowtie2" (or FragGeneScan, or HMMER3), and with exit code 0. So the rule runs each job in its own folder. Before version 0.6.7, this happened in the project folder.
 
 ## Reference
@@ -185,3 +185,61 @@ metabat2 -i {input.contigs} -a "$depth" -o {output}/bin -m {params.min_contig} -
 ## Reference
 
 Kang DD, et al. (2019). MetaBAT 2: an adaptive binning algorithm for robust and efficient genome reconstruction from metagenome assemblies. *PeerJ*. <https://doi.org/10.7717/peerj.7359>
+
+# SemiBin2 {#sec-tool-semibin2}
+
+## What it does
+
+SemiBin2 bins contigs with a neural network. For each assembly, it learns which contigs look as if they belong together, and it needs no reference genomes for this. In this pipeline, it's the fourth binner, and the only one that you can switch off.
+
+## How it works
+
+1. It computes the frequencies of four-letter words and the coverage of each contig.
+2. It cuts long contigs into two halves. The halves of one contig must belong together, while two random contigs of a metagenome hardly ever do. From many such pairs, a network learns to place contigs of the same genome close to each other. This is called self-supervised learning, as the data supply their own answers.
+3. It builds a graph of the contigs, with the learned distances on its edges, and splits it into groups.
+4. It looks for single-copy marker genes in the bins. A bin that has several copies of them is split again.
+
+With five or more libraries, the coverage goes into the network too. With fewer, it only counts when the groups are made.
+
+## Input
+
+| Option | Content |
+|--------|---------|
+| `-i` | The contigs |
+| `-b` | One sorted BAM file per library |
+| `--environment` | One of the models that come with SemiBin2, instead of training. Only for a single library |
+| `--min-len` | Ignore shorter contigs |
+| `--minfasta-kbs` | The smallest bin, in kilobases. The default is 200 |
+| `--random-seed` | A fixed start, so that a second run gives the same bins |
+
+## Output
+
+| File | Content |
+|------|---------|
+| `output_bins/SemiBin_<n>.fa.gz` | The bins |
+| `contig_bins.tsv` | Which contig went to which bin |
+| `recluster_bins_info.tsv` | Size and N50 of each bin |
+| `model.pt` | The trained model |
+
+## When to use it
+
+Use it for new projects, next to the others. It sees patterns that the statistical models of the other binners don't have, so the refiner gets more candidates to choose from. It's no replacement for them, as a refiner needs several opinions.
+
+The ready-made models save the training, but they fit only their own habitat, and there's none for the rumen. `global` was trained on samples of all habitats.
+
+## In this pipeline
+
+The rule `assemble__semibin2__run` runs `single_easy_bin`, which does all steps for one assembly, on the CPU. @sec-module-assemble shows the command and the settings. SemiBin2 has its own container, `semibin2`, and `assemble: semibin2: run: "False"` in `params.yaml` leaves it out.
+
+It was tried on the two small assemblies of @sec-tutorial, on a computer that has to emulate the processor of the containers. With the model `global`, the single sample gave two bins, with 67% of its bases. After a training of one round instead of 15, the co-assembly gave three, with 59%. A full training hasn't been run there.
+
+## Pitfalls
+
+- **Time.** The training takes a similar time for small and large assemblies, as it always uses very many pairs of contigs.
+- **Too few contigs.** SemiBin2 stops if an assembly has fewer than four contigs that are long enough. The rule takes this as "no bins" for this assembly and goes on.
+- **Small bins.** Bins under 200 kb aren't written, as with MetaBAT2.
+- **Rights.** Only the owner can read the bins that SemiBin2 writes. The rule corrects this.
+
+## Reference
+
+Pan S, Zhao XM, Coelho LP (2023). SemiBin2: self-supervised contrastive learning leads to better MAGs for short- and long-read sequencing. *Bioinformatics*. <https://doi.org/10.1093/bioinformatics/btad209>

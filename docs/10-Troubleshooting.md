@@ -62,7 +62,7 @@ module suggests lines from what the jobs really used.
 
 *An assembly without bins, or a sample with very few reads*
 
-This is no error. The binners, MAGScoT, Bakta, DRAM and Proteinortho write an empty result with a `WARNING` in their
+This is no error. The binners, MAGScoT, Binette, Bakta, DRAM and Proteinortho write an empty result with a `WARNING` in their
 log, and the run goes on, so one poor sample doesn't stop the others. Search the logs for `WARNING` to see where it
 happened. A damaged or cut-off file still stops the run.
 

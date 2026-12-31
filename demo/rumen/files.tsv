@@ -1,0 +1,13 @@
+# The files of the demo: where each one goes in the project, and where it comes from. workflow/scripts/setup_demo.py reads this.
+#
+# bytes, md5       of the file at the address, as ENA publishes them
+# unpack           empty: the file as it is. gunzip: unpacked. untar: the archive becomes a folder with this path
+# records          only the first records of a FASTQ file are kept, and the download stops after them. Empty: the whole file
+# records_md5      the md5 of the text of these records, not compressed
+path	address	bytes	md5	unpack	records	records_md5
+reads/ERR2019410_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/ERR201/000/ERR2019410/ERR2019410_1.fastq.gz	3663670197	1e7767f375ae8e0355918f31eaaadc2a		10000000	835fc5fcd166cfabaac5cd50f43f5bac
+reads/ERR2019410_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/ERR201/000/ERR2019410/ERR2019410_2.fastq.gz	3700772079	174408a778e2bb731dcd7e7a46c75fe5		10000000	3165b718fd6746327235351d99441dc2
+reads/ERR2019412_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/ERR201/002/ERR2019412/ERR2019412_1.fastq.gz	4240739762	763dc3334a081decbf80580bb2955e35		10000000	763e2082d50ef496338b5d8b2137d680
+reads/ERR2019412_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/ERR201/002/ERR2019412/ERR2019412_2.fastq.gz	4295087577	2b840a772a5ef205d12c264c013bc840		10000000	82883b6ccac3974bdbb4735abe2e18ff
+reads/ERR2019415_1.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/ERR201/005/ERR2019415/ERR2019415_1.fastq.gz	4582989799	fde77113f8c7327f34ef19881102eb9a		10000000	6c559fbca3c8c3e5e5a936fc8b2c4519
+reads/ERR2019415_2.fastq.gz	https://ftp.sra.ebi.ac.uk/vol1/fastq/ERR201/005/ERR2019415/ERR2019415_2.fastq.gz	4656977483	a2beb8e704f5f808c1df0ffa23f58a51		10000000	2f1b93a3926f55e667ab4c552389cdcd

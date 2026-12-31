@@ -28,6 +28,26 @@ Every module has a report, a PDF in `Rreports/`. Running a module makes its repo
 `report_preprocess`, which starts the module first if it hasn't finished. See
 [Reports and other output](06-Details.md#reports-and-other-output).
 
+## Demo run
+
+Two fixed public datasets from ENA go through the whole pipeline. `rumen` has three cow rumen metagenomes with 10 million read pairs
+each: a very diverse community, with host reads to remove. `kombucha` has six kombucha metagenomes with 21 million read pairs together: a
+simple community of yeasts and bacteria, without a host. Use them to see every step and result before you have data of your own, or to
+try a change on something known.
+
+```bash
+# What would be downloaded, and from where
+python3 workflow/scripts/setup_demo.py --list --demo kombucha
+
+# Make the project, download and check the reads, write the sample sheet. Run it on a login node, as it needs the network
+python3 workflow/scripts/setup_demo.py --demo kombucha --project /scratch/project_XXXXXXX/MetaG_demo_kombucha \
+    --account project_XXXXXXX --resources /scratch/project_XXXXXXX/RESOURCES/resources
+```
+
+The script starts nothing. It ends with what is missing, such as a database, and with the commands to go on with, which are
+the same as for any project. [demo/README.md](../demo/README.md) lists the demos, and the README of each describes the data, what to
+expect, and how to cite them.
+
 ## Checking copied results
 
 Each finished job also computes the md5 of its results. At the end of a run, they are in one list per tool folder, next to
@@ -151,6 +171,7 @@ bash run_Snakebite-Holoruminant-MetaG.sh assemble
 Usage (individual tools):
 
 ```
+bash run_Snakebite-Holoruminant-MetaG.sh assemble__binette
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__concoct
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__drep
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__magscot
@@ -158,7 +179,12 @@ bash run_Snakebite-Holoruminant-MetaG.sh assemble__maxbin2
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__megahit
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__metabat2
 bash run_Snakebite-Holoruminant-MetaG.sh assemble__metaspades
+bash run_Snakebite-Holoruminant-MetaG.sh assemble__semibin2
 ```
+
+`assemble__semibin2` and `assemble__binette` also run if the settings don't choose them, so you can compare the tools. The module itself
+leaves out the bins of SemiBin2 with `assemble: semibin2: run: "False"` in `params.yaml`, and takes those of Binette only with
+`refiner: "binette"` in `config.yaml`.
 
 Back to [Table of contents](#toc)
 
@@ -179,6 +205,7 @@ Usage for individual tools:
 
 ```
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__camper
+bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__coverm
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__diamond
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__eggnog
 bash run_Snakebite-Holoruminant-MetaG.sh contig_annotate__eggnog7

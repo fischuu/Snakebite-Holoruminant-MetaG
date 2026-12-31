@@ -40,6 +40,8 @@ graph <- grViz("
     ass_drep [label = 'DRep, v3.4.3']
     ass_checkm2 [label = 'CheckM2, v1.0.2 \n all bins, if quality: checkm2', style=dashed]
     ass_magscot [label = 'MAGScot, v???']
+    ass_binette [label = 'Binette, v1.4.1']
+    ass_semibin2 [label = 'SemiBin2, v2.6.2']
     ass_maxbin2 [label = 'MaxBin2, v2.2.7']
     ass_megahit [label = 'MEGAHIT, v1.2.9']
     ass_metabat2 [label = 'MetaBAT2, v2.15']
@@ -68,6 +70,7 @@ graph <- grViz("
     contig_annotate_hmmer [label = 'HMMER, v3.3.2 \n HydDB 20251126 (2022)']
     contig_annotate_diamond [label = 'Diamond, v.2.1.8 \n HydDB 20251126 (2022)']
     contig_annotate_feature [label = 'FeatureCounts, v2.0.1']
+    contig_annotate_coverm [label = 'CoverM, v0.6.1']
 
     # Define the contig_annotate_extra nodes
     contig_annotate_ncyc [label = 'NCycDB \n Jul2019']
@@ -86,7 +89,9 @@ graph <- grViz("
     # Define a representative node for the user input boxes
     pre_host [label = 'Host genomes', style=dotted, color=gray]
     ass_assembler_rep [label = 'Select Assembler', style=dotted, color=gray]
+    ass_refiner_rep [label = 'Select Refiner', style=dotted, color=gray]
     ass_assembly [label = 'Metagenome Assembly', style=dotted, color=gray]
+    ass_refined [label = 'Refined Bins', style=dotted, color=gray]
 
 
     # Define edges for input reads
@@ -116,13 +121,19 @@ graph <- grViz("
     ass_assembly -> ass_bowtie2
     ass_assembly -> ass_concoct
     ass_bowtie2 -> ass_concoct
-    ass_concoct -> ass_magscot
-    ass_metabat2 -> ass_magscot
-    ass_maxbin2 -> ass_magscot
-    ass_magscot -> ass_drep
-    ass_magscot -> ass_checkm2 [style=dashed]
+    ass_assembly -> ass_semibin2
+    ass_bowtie2 -> ass_semibin2
+    ass_concoct -> ass_refiner_rep
+    ass_metabat2 -> ass_refiner_rep
+    ass_maxbin2 -> ass_refiner_rep
+    ass_semibin2 -> ass_refiner_rep
+    ass_refiner_rep -> ass_magscot
+    ass_refiner_rep -> ass_binette
+    ass_magscot -> ass_refined
+    ass_binette -> ass_refined
+    ass_refined -> ass_drep
+    ass_refined -> ass_checkm2 [style=dashed]
     ass_checkm2 -> ass_drep [style=dashed]
-    ass_assembly -> ass_magscot
     ass_assembly -> ass_maxbin2
     ass_bowtie2 -> ass_maxbin2
     ass_megahit -> ass_assembly
@@ -139,8 +150,8 @@ graph <- grViz("
     
     # Define the edges for annotate
     ass_drep -> annotate_bakta
-    ass_magscot -> annotate_baktamag
-    ass_magscot -> annotate_drammag
+    ass_refined -> annotate_baktamag
+    ass_refined -> annotate_drammag
     ass_drep -> annotate_checkm2
     annotate_gtdbtk -> annotate_dram
     ass_drep -> annotate_dram
@@ -162,6 +173,7 @@ graph <- grViz("
     contig_annotate_prodigal -> contig_annotate_diamond
     ass_assembly -> contig_annotate_bowtie
     contig_annotate_bowtie -> contig_annotate_feature
+    contig_annotate_bowtie -> contig_annotate_coverm
     
     # Define the edges for contig annotate extra
     contig_annotate_prodigal -> contig_annotate_ncyc
@@ -231,7 +243,8 @@ graph <- grViz("
       ass_concoct
       ass_drep
       ass_checkm2
-      ass_magscot
+      ass_refiner_rep
+      ass_refined
       ass_maxbin2
       ass_assembly
       ass_metabat2
@@ -256,6 +269,17 @@ graph <- grViz("
         ass_concoct
         ass_metabat2
         ass_maxbin2
+        ass_semibin2
+      }
+
+      # Define a subgraph to group refiner nodes
+      subgraph cluster_refiner {
+        label = 'Refiner'
+        style = dashed
+        color = lightgray
+
+        ass_magscot
+        ass_binette
       }
     }
 
@@ -297,6 +321,7 @@ graph <- grViz("
           contig_annotate_eggnog7
           contig_annotate_bowtie
           contig_annotate_feature
+          contig_annotate_coverm
           contig_annotate_hmmer
           contig_annotate_diamond
         }

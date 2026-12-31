@@ -52,7 +52,10 @@ def tsv(rows):
 # ---- Configuration ----
 def configuration(root, pipeline):
     (root / "config").mkdir(parents=True)
-    shutil.copy(pipeline / "config" / "params.yaml", root / "config" / "params.yaml")
+    # Three binners here, and all four in binette_project()
+    params = (pipeline / "config" / "params.yaml").read_text()
+    assert params.count('run: "True"') == 1, "semibin2: run isn't the only such setting any more"
+    write(root, "config/params.yaml", params.replace('run: "True"', 'run: "False"'))
     shutil.copy(pipeline / "config" / ".docker.yml", root / "config" / ".docker.yml")
     write(root, "config/config.yaml", """\
 features-file: "config/features.yaml"
@@ -305,6 +308,28 @@ def read_annotate_module(root):
 
 
 # ---- Assembly ----
+def binette_project(root):
+    """The same project with the other refiner, and with the fourth binner"""
+    config = root / "config/config.yaml"
+    config.write_text(config.read_text().replace('assembler: "metaspades"', 'assembler: "metaspades"\nrefiner: "binette"'))
+    params = root / "config/params.yaml"
+    params.write_text(params.read_text().replace('run: "False"', 'run: "True"'))
+    header = ["name", "origin", "is_original", "original_name", "completeness", "contamination", "score", "checkm2_model", "size", "N50", "coding_density", "contig_count"]
+    model = "Gradient Boost (General Model)"
+    for assembly in ASSEMBLIES:
+        names = [f"{assembly}:bin_NA@contig_{i:08d}" for i in range(1, 11)]
+        for b in range(5):
+            write_gz(root, f"results/assemble/semibin2/{assembly}/SemiBin_{b}.fa.gz", fasta(names[:2]))
+        bins = [[name, f"binette_bin{1 + i % 3}"] for i, name in enumerate(names[:8])]
+        quality = [header, ["binette_bin1", "binette", False, "binette_bin1", 95.5, 1.5, 92.5, model, 9000, 3000, "", 3],
+                   ["binette_bin2", "semibin2", True, "bin_SemiBin_1.fa.gz", 60, 4, 52, model, 9000, 3000, "", 3],
+                   ["binette_bin3", "concoct", True, "bin_3.fa.gz", 45, 0, 45, model, 6000, 3000, "", 2]]
+        if assembly == "asm2":  # nothing was good enough: no contigs, and a table with only its header
+            bins, quality = [], [header]
+        write(root, f"results/assemble/binette/{assembly}/final_contig_to_bin.tsv", tsv(bins))
+        write(root, f"results/assemble/binette/{assembly}/final_bins_quality_reports.tsv", tsv(quality))
+
+
 def assemble_module(root):
     for assembly, libraries in ASSEMBLIES.items():
         names = [f"{assembly}:bin_NA@contig_{i:08d}" for i in range(1, 11)]
@@ -446,6 +471,10 @@ def contig_annotate_module(root):
             write(root, f"results/contig_annotate/featurecounts/{assembly}/{assembly}_{library}.prodigal_fc.txt.summary", tsv([
                 ["Status", "x.bam"], ["Assigned", 600], ["Unassigned_Unmapped", 300], ["Unassigned_NoFeatures", 80], ["Unassigned_Ambiguity", 20], ["Unassigned_MultiMapping", 0],
             ]))
+        # Two contigs of 1000 and 3000 bases. Only the first library has reads on the second one
+        for method, first, others in (("count", (30, 10), (20, 0)), ("covered_bases", (500, 1500), (400, 0)), ("length", (1000, 3000), (1000, 3000)), ("tpm", (900000, 100000), (1000000, 0))):
+            write(root, f"results/contig_annotate/coverm/{assembly}.{method}.tsv", tsv(
+                [["sequence_id"] + list(libraries)] + [[f"{assembly}:bin_NA@contig_{i + 1:08d}"] + [(others if n else first)[i] for n in range(len(libraries))] for i in range(2)]))
         # The rule writes no header (--no_file_comments), but a file from elsewhere can have one
         header = [["#query", "seed_ortholog", "evalue", "score", "eggNOG_OGs", "max_annot_lvl", "COG_category", "Description", "Preferred_name", "GOs", "EC", "KEGG_ko"]] if assembly == "asm2" else []
         write(root, f"results/contig_annotate/eggnog/{assembly}/eggnog_output.emapper.annotations", tsv(header + [
@@ -501,6 +530,8 @@ def main():
     mag_annotate_module(root)
     contig_annotate_module(root)
     eukaryote_module(root)
+    if "--binette" in sys.argv:
+        binette_project(root)
     if "--broken" in sys.argv:
         break_outputs(root)
 

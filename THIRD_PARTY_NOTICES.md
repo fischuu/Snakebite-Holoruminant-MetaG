@@ -4,7 +4,10 @@ See "Provenance and acknowledgements" in [README.md](README.md) for how this pip
 
 ## mg_quant
 
-The module layout, the rule naming scheme and some helper code are shared with `mg_quant`
+The module layout, the rule naming scheme, some helper code, the rules for SingleM
+(`workflow/rules/read_annotate/singlem.smk`) and, in part, the rules for fastp
+(`workflow/rules/preprocess/fastp.smk`) and Kraken2
+(`workflow/rules/read_annotate/kraken2.smk`) are shared with `mg_quant`
 (https://github.com/3d-omics/mg_quant), whose main authors according to its commit history are Jorge
 Langa and Antton Alberdi. Its licence notice is reproduced here as published:
 
@@ -35,6 +38,7 @@ SOFTWARE.
 ## MAGScoT
 
 `workflow/scripts/MAGScoT/` contains a copy of MAGScoT (https://github.com/ikmb/MAGScoT), licensed
-under the GNU General Public License v3. Our `MAGScoT.R` differs from the upstream file only in
-whitespace. The licence text is in
+under the GNU General Public License v3. Our `MAGScoT.R` differs from the upstream file in
+whitespace and, since 2026-12-30, in one place that is marked in the file: the merging of bins ends when no bins overlap,
+where the original stops with an error. The licence text is in
 [`workflow/scripts/MAGScoT/LICENSE`](workflow/scripts/MAGScoT/LICENSE).

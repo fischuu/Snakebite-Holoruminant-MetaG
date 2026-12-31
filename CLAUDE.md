@@ -21,7 +21,7 @@ changes in the others. The guidelines for all parts are in the repository `Snake
 | `CHANGE_MAP.md` | What else changes when something changes. Read it before you change something that others could notice |
 | `skill/references/` | The written rules of the pipelines: layout, rules, configuration, checks |
 | `python3 check.py --fast` | Looks whether all parts still fit together. Run it after such a change |
-| `python3 sync.py` | Carries code that the pipelines share, with Snakebite-Holoruminant-MetaG as the reference. Don't copy it by hand |
+| `python3 sync.py` | Carries the code that all pipelines share. Don't copy it by hand |
 
 If it isn't there, clone it next to this repository. If you have no access to it, say in the description of your change which shared files you touched.
 
@@ -111,7 +111,7 @@ Everything a user needs to change lives in `config/`, loaded once at the top of 
   `assembly_ids` (comma-separated; same `assembly_id` across samples triggers a co-assembly). Generate it
   with `workflow/scripts/createSampleSheet.sh` (commonly needs per-project edits to the filename glob).
 - `config/.docker.yml` — the container images, referenced in each rule's `container:` directive. Most modules have one
-  image of their own, and tools that don't fit into it have theirs (Bowtie2, CONCOCT, CheckM2, DRAM, GTDB-Tk, ...).
+  image of their own, and tools that don't fit into it have theirs (Bowtie2, CONCOCT, SemiBin2, Binette, CheckM2, DRAM, GTDB-Tk, ...).
 - `config/profiles/<cluster>/config.yaml` — SLURM executor profile; copy `Roihu/` for a new cluster. The default
   `resource_sets` are for CSC's Roihu, where `--gres=nvme` exists only on hugemem, so `nvme` stays empty and the local disk
   is `$TMPDIR`. `tests/resources/check_resource_sets.py` checks them against Roihu's published limits.
@@ -210,12 +210,21 @@ user-provided assembly source: the pipeline expects gzipped FASTAs at
 non-conforming naming scheme has caused unexpected behavior). Use
 `workflow/scripts/rename_provided_assemblies.py` to reheader externally-produced assemblies.
 
+### Binners and refiner
+
+CONCOCT, MaxBin2 and MetaBAT2 always run, and SemiBin2 unless `assemble: semibin2: run` is `"False"` in `params.yaml`. It is on by default although it changes the bins
+of older projects, as an exception from the rule for new settings. `refiner`
+in `config.yaml` is `"magscot"` (default) or `"binette"`, and `REFINED_BINS` (`assemble/__functions__.smk`) is the path of the refined bins
+that dRep and `mag_annotate` take, whichever tool made them: use it, not `MAGSCOT`. Both refiners take the same table of bins
+(`refiner_bin_table`) and the proteins of `assemble__magscot__prodigal`. SemiBin2's bins get into the table in a rule of their own
+(`assemble__magscot__add_semibin2`), so that `assemble__magscot__merge_contig_to_bin` keeps its command, and a project that switches SemiBin2 off runs nothing again.
+
 ### Eukaryote module
 
 `eukaryote` labels each assembly's contigs as eukaryotic/prokaryotic with Tiara, 4CAC and REMAG (one
 `results/eukaryote/<tool>/<assembly_id>.tsv` per tool, keyed on the pipeline's contig ids) and bins the
 eukaryotic contigs with REMAG. MAGScoT scores bins with bacterial/archaeal markers only (threshold 0.5),
-so eukaryotic bins from the `assemble` binners don't survive it; REMAG's bins are the eukaryotic route.
+and Binette with CheckM2, which is also made for prokaryotes, so eukaryotic bins from the `assemble` binners don't survive them; REMAG's bins are the eukaryotic route.
 Non-obvious parts:
 - 4CAC needs the metaSPAdes assembly graph, so it only runs for `assembler: metaspades`
   (`FOURCAC_SUPPORTED`). `eukaryote__4cac__extract_graph` pulls `contigs.fasta`/`contigs.paths`/the GFA out
@@ -245,6 +254,19 @@ move this into the shell commands or params: those are rerun triggers, so every 
 The pipeline version shown in logs/reports is parsed out of the `CHANGELOG` file at Snakemake startup
 (`get_version_from_changelog()` in `workflow/Snakefile`, matching `Version X.Y.*:` and a leading patch
 number) — bump `CHANGELOG`, not a separate version constant, when releasing.
+
+### Demo
+
+`demo/` has the demos of the pipeline: fixed public datasets that go through all of it, each in a folder of its own. `demo/rumen/` is three
+cow rumen metagenomes, the samples of the book's tutorial, and `demo/kombucha/` six kombucha metagenomes with many reads of a yeast and no
+host. In such a folder, `files.tsv` has the files with their addresses and checksums, `samples.tsv` the sample sheet, an optional
+`settings.tsv` the settings that differ from `config/`, `runs.tsv` what can be run (the first one is the default), `databases.tsv` the
+databases that each run needs, and `README.md` what the data are and how to cite them. `demo/README.md` lists the demos.
+`workflow/scripts/setup_demo.py --demo <name>` makes a project from one on a login node, and downloads its databases with `--databases`. It
+is no rule, as compute nodes may have no network. Snakekeeper's button "Demo" calls it and reads its `--json`, so a change of its options or
+output needs one there too. A tool with a new database gets it into `databases.tsv`, or its rule isn't in the run `core`. The script and `tests/functions/test_demo.py` are the same in all pipelines. If a setting or a column of the sample sheet gets
+another name, change the demos too: the test sets up a project with each. The demos of Snakebite-MetaFungi work on the finished projects of
+these two, so change them as well when a demo here gets another name or other samples.
 
 ### Description
 

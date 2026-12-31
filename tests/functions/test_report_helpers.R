@@ -1,5 +1,5 @@
-# The functions that the reports of the Snakebite pipelines share. This file is the same in all pipelines whose report_helpers.R comes
-# from Snakebite-Holoruminant-MetaG. A function that a pipeline left out is skipped, one that it added has a test in test_report_own.R.
+# The functions that the reports of the Snakebite pipelines share. This file is the same in all pipelines whose report_helpers.R has
+# them. A function that a pipeline left out is skipped, one that it added has a test in test_report_own.R.
 
 has <- function(name) exists(name, mode = "function")
 
